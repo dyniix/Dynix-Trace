@@ -1,5 +1,6 @@
 import type { ProcessEvidence } from "../contracts.ts";
 import type { FindingDraft, FindingEvaluationInput, FindingRule } from "../ports.ts";
+import { GAME_RULE_SET_VERSION } from "../game-profiles.ts";
 
 /**
  * Deterministic, evidence-only location classification. Every decision is
@@ -200,6 +201,9 @@ export function createMasqueradingBinaryRule(options: PathOptions = {}): Finding
   return {
     id: MASQUERADING_RULE_ID,
     category: "process_metadata",
+    ruleSetVersion: GAME_RULE_SET_VERSION,
+    applicableGameProfiles: null,
+    requiredEvidenceCategories: ["processes"],
     evaluate({ processes }: FindingEvaluationInput): FindingDraft[] {
       const resolved = resolvePathOptions(options);
       const drafts: FindingDraft[] = [];
@@ -258,6 +262,9 @@ export function createUnsignedUserLocationRule(options: PathOptions = {}): Findi
   return {
     id: UNSIGNED_USER_LOCATION_RULE_ID,
     category: "file_integrity",
+    ruleSetVersion: GAME_RULE_SET_VERSION,
+    applicableGameProfiles: null,
+    requiredEvidenceCategories: ["processes"],
     evaluate({ processes }: FindingEvaluationInput): FindingDraft[] {
       const resolved = resolvePathOptions(options);
       const drafts: FindingDraft[] = [];
@@ -316,7 +323,10 @@ export function createUnsignedUserLocationRule(options: PathOptions = {}): Findi
 export function createTempLocationRule(options: PathOptions = {}): FindingRule {
   return {
     id: TEMP_LOCATION_RULE_ID,
-    category: "file_integrity",
+    category: "process_metadata",
+    ruleSetVersion: GAME_RULE_SET_VERSION,
+    applicableGameProfiles: null,
+    requiredEvidenceCategories: ["processes"],
     evaluate({ processes }: FindingEvaluationInput): FindingDraft[] {
       const resolved = resolvePathOptions(options);
       const drafts: FindingDraft[] = [];

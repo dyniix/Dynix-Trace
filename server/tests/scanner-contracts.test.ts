@@ -40,7 +40,7 @@ test("every lifecycle state of a scan job parses when consistent", () => {
     validJob({
       status: "RUNNING",
       startedAt: "2026-01-01T00:00:01.000Z",
-      progress: { stage: "ENUMERATING_PROCESSES", stageIndex: 1, totalStages: 6 },
+      progress: { stage: "DISCOVERING_EMULATORS", stageIndex: 1, totalStages: 7 },
     }),
     validJob({
       status: "COMPLETED",
@@ -108,16 +108,16 @@ test("scan jobs cannot carry unpredictable extra fields such as a percentage", (
   assert.equal(
     scanJobSchema.safeParse({
       ...(validJob() as object),
-      progress: { stage: "INITIALIZING", stageIndex: 0, totalStages: 6, percent: 42 },
+      progress: { stage: "INITIALIZING", stageIndex: 0, totalStages: 7, percent: 42 },
     }).success,
     false,
   );
   assert.equal(
-    scanProgressSchema.safeParse({ stage: "FINALIZING", stageIndex: 5, totalStages: 6 }).success,
+    scanProgressSchema.safeParse({ stage: "FINALIZING", stageIndex: 6, totalStages: 7 }).success,
     true,
   );
   assert.equal(
-    scanProgressSchema.safeParse({ stage: "FINALIZING", stageIndex: 2, totalStages: 6 }).success,
+    scanProgressSchema.safeParse({ stage: "FINALIZING", stageIndex: 2, totalStages: 7 }).success,
     false,
     "stageIndex must match the stage",
   );
@@ -314,10 +314,18 @@ test("findings require evidence references and stay inside the known vocabularie
   assert.equal(findingSchema.safeParse({ ...valid, verificationStatus: "PROBABLY" }).success, false);
 });
 
-test("scan requests cannot carry commands or executable paths", () => {
-  assert.equal(scanRequestSchema.safeParse({}).success, true);
+test("scan requests carry only a validated game profile", () => {
+  // Phase 3A: the request body accepts the game profile and nothing else.
+  assert.equal(scanRequestSchema.safeParse({ gameProfile: "free_fire" }).success, true);
+  assert.equal(scanRequestSchema.safeParse({}).success, false, "the profile is required");
+  assert.equal(scanRequestSchema.safeParse({ gameProfile: "fortnite" }).success, false);
+  assert.equal(scanRequestSchema.safeParse({ gameProfile: 7 }).success, false);
   assert.equal(scanRequestSchema.safeParse({ command: "whoami" }).success, false);
   assert.equal(scanRequestSchema.safeParse({ executablePath: "C:\\tools\\run.exe" }).success, false);
+  assert.equal(
+    scanRequestSchema.safeParse({ gameProfile: "free_fire", command: "whoami" }).success,
+    false,
+  );
 });
 
 test("contract parse helpers raise explicit AppErrors for invalid data", () => {

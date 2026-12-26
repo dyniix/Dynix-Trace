@@ -1,0 +1,458 @@
+# DYNIX TRACE - Master Workflow Resume State
+
+- **Master Workflow File**: local prompt reference (not distributed in the public repository; 7,607 lines; phase markers verified).
+- **Current Branch**: `main`
+- **Working Tree Status**: Public source release prepared under the MIT License. Phases 2A-6E, the V1-V4 verification, audits, Phases 3A-3E, 4A-4F, 5 / 5b, Phase 6 authentication and native desktop packaging are committed and pushed to `main`. `dist/` contains a clean production build. Desktop build/release output lives in `desktop/build/` and `desktop/release/` (gitignored, not published while unsigned).
+- **Provider Connection Test**: **PASSED** on 2026-10-21 (`custom` / Groq `qwen/qwen3.8-27b`, live reply "OK", **432 ms**, 1 attempt, 0 wait; stored API key used, never displayed, config hash unchanged).
+
+- **Latest Verified Completed Task (2026-12-26)**: **Native Windows desktop app + setup installer, frameless installer chrome fix, and redesigned Docs/Evidence views** (Electron host around the existing Fastify backend and React frontend; unsigned controlled-demo build). Release folder `desktop/release/DYNIX-TRACE-Setup-1.0.0-win-x64/` (final build `2026-12-26T15:59:49.009Z`, 3,227 payload files / 392,700,902 bytes, Setup exe SHA-256 `859ddbb32a4ae278fe7e2959465f0d038dbcc5845d9e42a97234317b30545ccf`). Final suites: frontend **149/149**, server **600 passed + 1 skipped / 601**, desktop **15/15**, typechecks + installer lint clean, Electron UI harness on final Docs/Evidence **passed**. Final 15:59 build passed packaged self-test **24/24 + embedded app 22/22** (37.4 s, bridge 7/7) and interactive E2E **ok: true** (21 steps, 70.2 s, including `setup.frameless-chrome`, cleanup and data isolation). Earlier 15:59 rerun attempts failed only under host commit exhaustion; the rerun passed after memory recovered with no source changes. Full detail in "Completed Task: Native Windows Desktop App + Setup Installer" below and section 13 of `docs/DYNIX-TRACE-FINAL-VERIFICATION-REPORT.md`.
+- **Public Source Publication (2026-12-26)**: source pushed to the public GitHub repository `dyniix/Dynix-Trace` under the MIT License (see `LICENSE`). Installer binaries are NOT published yet; release waits for an Authenticode code-signing certificate. Legal documents remain explicitly marked drafts (`1.0.0-draft`, counsel review required).
+- **Previous Last Verified Completed Task**: **Phase 6A-6E - real authentication (email/password + Google OIDC + GitHub OAuth + server sessions)**. Server **585/585**, frontend **140/140**, both typechecks clean, production build clean, real-browser gate check passed. Full detail in "Completed Task: Phase 6A-6E" below and `docs/phase-6/authentication.md`.
+
+- **Phase 5b (superseded by Phase 6E)**: **Google sign-in / sign-up screen (reference replica)**
+  - New `src/components/ui/sign-up.tsx`: the sign-in screen that **gates the application** between the startup splash and the home screen � email step (Google + GitHub buttons, `OR` divider), password step, confirm step, the onboarding modal and the confetti celebration. The design is the **reference design** (`sign up page prompt.txt` + the reference screenshots): the floating gradient background, the glass pill inputs with the rotating conic border, the glass buttons, the press tilt and the travelling highlight.
+  - Rebuilt on the project's own stack: `motion/react` instead of `framer-motion`, a DOM confetti burst instead of `canvas-confetti`, no `cva`, the project's `cn` and dark surface values instead of the shadcn CSS variables, the DYNIX monogram + wordmark instead of the placeholder logo, and **Playfair Display** as the display serif (`--font-display`).
+  - New `src/lib/session.ts`: the local session in `sessionStorage` (`dynix.session`) with a blocked-storage fallback; `hasSession()` is the lazy initializer of the `signedIn` state, so there is no flash of the sign-in screen for a returning user.
+  - Integrated in `App.tsx` as an **overlay** (`fixed inset-0 z-50`), not as a router branch: the route chunks keep loading during the splash, so the home screen is already in memory when the user signs in. The splash (`z-[100]`) stays above it.
+  - **Real bug found and fixed**: the boot gate could keep the splash up for tens of seconds when a font request or a route chunk was slow. Both signals now have a deadline (fonts 1.2 s, route 3 s) and the 2.2 s cinematic floor is measured from the first paint.
+  - The Google and GitHub buttons are **local placeholders** � no OAuth library, no client id, no token, no backend endpoint. The real identity provider round trip is the next phase and was deliberately not faked.
+  - No new dependency (`motion`, `lucide-react` were already used); no backend change; the password is validated in the browser and discarded.
+  - Server **568/568**, frontend **133/133** (6 new sign-up + 4 new session tests), typechecks clean, production build clean (JS 438.80 kB / 139.58 kB gzip, CSS 121.15 kB). The three steps were **rendered and captured in a real browser** (headless Edge) and match the reference screenshots.
+  - Report: `docs/phase-5/PHASE_5_SIGN_IN_SCREEN.md`.
+- **Previous milestone (Phase 5b, superseded by Phase 6):** **Phase 5 � Minimal Cinematic Loading Screen**
+  - New `src/components/ui/loading-screen.tsx`: the **full "DYNIX" wordmark** on a **black** background (the separate "D" monogram is not shown) plus a thin **indeterminate** progress bar � nothing else (no heading, percentage, status text, card or button).
+  - Integrated into `App.tsx`: the route views are now **code-split** (`React.lazy` + `Suspense`), so their chunks load **while the splash is up**; the splash steps aside only when the route chunk is resolved **and** `document.fonts.ready` resolves, with a **2.2 s** cinematic minimum. The web fonts are preloaded.
+  - The splash is **unmounted** after its fade (no invisible overlay can swallow a click).
+  - **Measured**: entry bundle 678.30 kB ? **427.39 kB** (136.33 kB gzip); the views became separate chunks (evidence 129.63 kB, hero 63.44 kB, console 33.36 kB, docs 8.77 kB).
+  - CSS-only animation (`dynix-load-logo`, `dynix-load-sweep`); the project's global `prefers-reduced-motion` rule neutralises it automatically.
+  - Server **568/568**, frontend **132/132**, typechecks clean, production build clean. No backend authentication was implemented.
+  - Report: `docs/phase-5/PHASE_5_LOADING_SCREEN.md`.
+- **Previous milestones:** **Phase 2E.4 � Final Verification & Release Readiness (with V1�V4)**
+  - 2D.4 audit fixed five real defects: unrecorded malformed AI replies, report references to non-existent evidence, personal data in exports, missing AI-analysis cancellation, and immediate locked-database failures.
+  - 2E.1�2E.4: architecture audit, end-to-end integration, hardening (report redaction, evidence-id validation, `BEGIN IMMEDIATE` + bounded busy timeout, analysis cancel route) and the release-readiness verdict.
+  - Server: **490 / 490 tests passing** (23 AI-audit BDD + 9 2E BDD scenarios added); typecheck clean. Frontend: **109 / 109 passing**; typecheck clean; production build successful.
+  - Real scan `scan-mvgpippi-6d38b8`: 226 processes, 0 findings, 175.8 s; report 32 ms; live AI analysis 3.96 s (52 evidence ids, certainty `INSUFFICIENT_EVIDENCE`); everything retrievable after a backend restart.
+  - Reports: `docs/phase-2d4-ai-integration-audit-report.md`, `docs/phase-2e-1-architecture-audit.md`, `docs/phase-2e-2-e2e-integration.md`, `docs/phase-2e-3-hardening-report.md`, `docs/phase-2e-4-final-release-readiness.md`, `docs/final-verification-v1-architecture.md`, `docs/final-verification-v2-detection-security.md`, `docs/final-verification-v3-e2e-ai.md`, `docs/DYNIX-TRACE-FINAL-VERIFICATION-REPORT.md`.
+- **Verdict**: **READY FOR CONTROLLED DEMO** (not "limited release": no trusted vendor baseline, no real 5.4 hardware, no browser-E2E).
+- **Remaining workflow**: Phases 1-6 are complete and verified. What remains is environmental/optional: configure real Google + GitHub OAuth credentials and an SMTP transport to exercise those live flows, add per-scan ownership authorization, add a browser-E2E harness, and source a trusted vendor baseline.
+- **Phase 4A ? 4F (2026-07-20) � COMPLETE**, reports in `docs/phase-4/`:
+  - 4A: profile registry v2 (platform, required/optional evidence sources, applicable collectors, discovery methods, limitations, implementation status, expected scope, compatibility checks) + the per-source **evidence coverage** model (`scan_evidence_coverage`, migration v5, `GET �/coverage`) + profile-gated collectors.
+  - 4B: finding **classifications**, evidence-driven **confidence** (separate from severity), and the structured explanation (observed / rule / rationale / evidence / not-concluded / next step); the findings API returns the deterministic rows *and* the explained view.
+  - 4C: **user baseline lifecycle** (explicit confirmation, coverage gate, no silent replacement, retire) + deterministic **change classification** (`UNCHANGED`, `MODIFIED`, `NEWLY_OBSERVED`, `NO_LONGER_OBSERVABLE`, `UNABLE_TO_COMPARE`, `COLLECTOR_OR_SCHEMA_CHANGED`); migration v6.
+  - 4D: **investigation dashboard** (latest status, profile, duration, coverage, incomplete checks, collection failures, findings, baseline comparison, recent scans) + filtered/paginated **scan history** + coverage and baseline-comparison views.
+  - 4E: 1 MiB **body limit**, **Host-header (DNS-rebinding) guard**, verified error hygiene, resource-limit table, SQLite transaction/migration review, `npm audit` 0.
+  - Server **568/568**, frontend **119/119**, both typechecks clean, production build clean.
+  - Real Windows scan `scan-mvh18tx4-e36952` (`free_fire`, 291 processes, 0 findings, 110.7 s): coverage 3/8 complete with honest per-emulator reasons ("not the supported target (5.4)"); the baseline gate refused the first attempt (`INSUFFICIENT_COVERAGE`) and the comparison returned 2 � `UNCHANGED`.
+  - **Release assessment: CONDITIONALLY_READY** (not READY_FOR_RELEASE_REVIEW: no game-specific detector, no browser E2E, no trusted reference).
+- **Full application audit (2026-07-20)**: `docs/testing/FULL_APPLICATION_TEST_REPORT.md`.
+  - Real Windows scan `scan-mvgqeq0r-8df2a2` (231 processes, 2 emulators, 108 startup entries, 26 security observations, 0 findings, 212 s) with **independent** `Get-FileHash` / `Get-AuthenticodeSignature` verification (3/3 hashes, 2/2 signatures matched).
+  - 26 API routes exercised (20+ negative cases, all structured 4xx); backend and frontend started and left running; CORS handshake verified; backend restart verified.
+  - Fixed: the Vite dev server now binds `127.0.0.1` (was IPv6-only, so `127.0.0.1:5175` was refused) and one flaky evidence-view test was de-flaked.
+  - **Main gap for the next phase**: the game target chosen in the UI never reaches the backend � the scan body is strictly empty and there is no persisted per-game profile or game-scoped rule. DYNIX TRACE is currently a game-agnostic Windows integrity scanner.
+- **Phase 3A � persisted game profiles (COMPLETE)**: `docs/testing/PHASE_3A_GAME_PROFILE_REPORT.md`.
+  - The game target now reaches the backend: `POST /api/scanner/scans` requires `{ gameProfile }` from the strict allowlist (`minecraft_java`, `call_of_duty_mobile`, `free_fire`, `bgmi`, `valorant`); missing/malformed/unsupported identifiers are rejected with `VALIDATION_ERROR`.
+  - Additive versioned migration (`scanner_schema_migrations`, v3 adds `scanner_jobs.game_profile`); the real database migrated with all 26 historical scans keeping `gameProfile = null` (unknown, never guessed).
+  - The profile is returned by scan creation, scan detail, history, cancel and the investigation report; the UI shows it in the console footer and the report metadata.
+  - Server **502/502**, frontend **113/113**, typechecks clean, build clean. Live: real scan with `free_fire` ? `COMPLETED_WITH_WARNINGS`, 232 processes, profile persisted and reported.
+  - Still game-agnostic by design: the collectors and rules R1�R3 are unchanged, and the report says so explicitly.
+- **Phase 3B � game-specific rule architecture (COMPLETE)**: `docs/testing/PHASE_3B_GAME_SPECIFIC_RULE_ENGINE_REPORT.md`.
+  - Centralized versioned profile registry (5 profiles: display name, category, environment, required/optional evidence categories, applicable + not-implemented rule ids, capability statuses `IMPLEMENTED|NOT_IMPLEMENTED|NOT_INSPECTED|BLOCKED`, false-positive risks, unsupported detection categories).
+  - Versioned game-scoped rule registry: a rule runs only when it applies to the scan's profile **and** its required evidence was collected; skipped rules are reported.
+  - Findings now carry `gameProfile` + `ruleSetVersion` (migration v4, additive columns on `scanner_findings`); the investigation report gained a `gameCoverage` section.
+  - **No new detection rule was invented**: every game-specific detector is registered as `NOT_IMPLEMENTED`/`BLOCKED` with its reason, because no trustworthy reference exists to state it against.
+  - Server **517/517**, frontend **113/113**, typechecks clean, build clean; live scan with `minecraft_java` verified the coverage output.
+- **Phase 3C � game-aware AI analysis (COMPLETE)**: `docs/testing/PHASE_3C_AI_GAME_ANALYSIS_REPORT.md`.
+  - The AI request now carries a game context built from the persisted scan + the versioned registry (profile, applicable/not-implemented rules, implemented vs `NOT_IMPLEMENTED`/`NOT_INSPECTED`/`BLOCKED` capabilities, false-positive considerations, unsupported categories).
+  - The response contract was extended (optional `gameProfile`, `potentialFalsePositives`); an answer for a *different* profile is rejected with `INVALID_AI_RESPONSE`.
+  - New **adaptive request budget**: the pipeline measures the serialized request and shrinks the evidence selection deterministically until it fits the provider limit (fixes a live HTTP 413 at 26 kB).
+  - Two real defects fixed: non-deterministic emulator-file evidence order (concurrent push ? indexed collection) and non-hermetic tests (a partial scanner override silently ran the real Windows collectors).
+  - Server **526/526**, frontend **113/113**, typechecks clean, build clean.
+  - Live provider result on scan `scan-mvgvz5c4-09e78b` (`minecraft_java`): COMPLETED in 4.2 s, certainty `INSUFFICIENT_EVIDENCE`, the model applied the registry's false-positive guidance ("unsigned wallpaper plugin is legitimate software") and named the missing coverage � no cheating verdict.
+- **Phase 3D � detection validation (COMPLETE)**: `docs/testing/PHASE_3D_DETECTION_VALIDATION_REPORT.md`.
+  - Per-game capability matrix (all five profiles: shared rules only, every game-specific detector `NOT_IMPLEMENTED`/`BLOCKED`), synthetic fixtures, positive/negative/incomplete rule results, false-positive checks, evidence traceability, game isolation, live scan results and performance numbers.
+  - Server **534/534**, frontend **113/113**, typechecks clean, build clean.
+- **Phase 3E � performance & production readiness (COMPLETE)**: `docs/performance/PHASE_3E_BASELINE.md` + `docs/performance/PHASE_3E_FINAL_REPORT.md`.
+  - **Measured optimization**: the executable metadata stage now runs with bounded concurrency (4 workers). Process inventory **137.1 s ? 83.6 s**, total scan **150.8 s ? 109.5 s** (with *more* processes: 249 vs 231). The collected values and the evidence order are unchanged; concurrency 8 showed no further gain, so 4 was kept.
+  - Also fixed: non-deterministic emulator-file evidence order (indexed collection instead of a shared array).
+  - Verdict: **READY FOR CONTROLLED DEMO**; remaining gaps (no game-specific detector, no false-positive dataset, no browser E2E) are documented.
+
+---
+
+## Workflow Status Overview
+
+| Phase | Description | Status | Verification |
+|---|---|---|---|
+| **2A** | Windows process inventory, orchestration, risk & report | **COMPLETED** | Server + frontend suites, live console |
+| **2B.1** | Read-only emulator discovery (BlueStacks 5.4 / MSI 5.4) | **COMPLETED** | Unit, API and real-Windows integration tests |
+| **2B.2** | Emulator file integrity & metadata engine | **COMPLETED** | Unit, API and real-Windows integration tests |
+| **2B.3** | Trusted baseline & evidence-based detection | **COMPLETED** | Unit/API/real-Windows tests |
+| **2B.4** | Full integration, E2E and security audit | **COMPLETED** | 277 server / 67 frontend, real scan + restart |
+| **2C.1** | Windows security posture & Defender inspection | **COMPLETED** | 301 server / 74 frontend, real scan + restart |
+| **2C.2** | Windows startup & persistence evidence | **COMPLETED** | 335 server / 80 frontend, real scan + restart |
+| **2C.3** | Historical evidence correlation & change tracking | **COMPLETED** | 366 server / 90 frontend, two real scans + restart |
+| **2C.4** | Advanced detection integration & regression audit | **COMPLETED** | 393 server / 95 frontend, real scan + restart |
+| **2D.1** | Secure evidence-to-AI analysis pipeline | **COMPLETED** | 415 server / 95 frontend, live provider run |
+| **2D.2** | Intelligent finding analysis & evidence reasoning | **COMPLETED** | 436 server / 103 frontend, live provider run |
+| **2D.3** | Intelligent investigation reports & historical summaries | **COMPLETED** | 458 server / 109 frontend, real report + export |
+| **2D.4** | Complete AI integration, security & regression audit | **COMPLETED** | 481 server, 5 defects fixed |
+| **2E.1�2E.4** | Architecture, end-to-end, hardening, release readiness | **COMPLETED** | 490 server / 109 frontend, real scan + restart |
+| **V1�V4** | Final verification reports | **COMPLETED** | 4 reports + master report |
+| **3A�3E** | Game profiles, rule registry, game-aware AI, validation, performance | **COMPLETED** | 568 server / 119 frontend, live scans |
+| **4A�4F** | Coverage, explainable findings, baselines, dashboard, hardening, validation | **COMPLETED** | 568 server / 119 frontend, real scan + restart |
+| **5** | Minimal cinematic loading screen (code-split, unmounted splash) | **COMPLETED** | 568 server / 132 frontend, build clean |
+| **5b** | Google sign-in / sign-up gate (reference replica, UI + local session) | **COMPLETED** | 568 server / 133 frontend, real-browser render |
+| **6A–6E** | Real authentication: Google OIDC, GitHub OAuth, email+password, sessions | **COMPLETED (code + tests)** | 585 server / 140 frontend, typecheck + build clean; local email/password verified, OAuth providers configured and reported enabled, live OAuth browser round trip not re-exercised |
+| **Desktop** | Native Windows app + setup installer (Electron host, loopback backend, unsigned) + frameless installer chrome fix + Docs/Evidence redesign | **COMPLETED (unsigned)** | Final rebuild `2026-12-26T15:59:49.009Z`; frontend 149/149, server 601 (600 pass, 1 skipped), desktop tests 15/15, typechecks + installer lint clean, Electron Docs/Evidence UI harness passed; final-build packaged self-test 24/24 + app 22/22 (37.4 s), E2E ok:true 21 steps 70.2 s with frameless assertions (install 22.213 s, 15 progress samples), cleanup + data isolation verified; earlier memory-pressure failures cleared on rerun |
+
+> Feature-level caveat (also in `docs/phase-2e-4-final-release-readiness.md`):
+> **2B.2** (emulator file integrity) and **2B.3** (trusted baseline) are fully
+> implemented and tested, but only *partially verifiable on this machine* �
+> no installation has a confirmed path and no verified vendor baseline exists,
+> so both run in an honest "no evidence / informational" state.
+
+---
+
+## Completed Task: Phase 2B.3
+
+### Final implementation
+- Version-aware baseline contracts. Built-in catalog ships **zero** entries (`NO_VERIFIED_BASELINE_AVAILABLE`); no vendor hashes, publishers or expected-file lists invented.
+- Optional local JSON import (`DYNIX_TRACE_BASELINE_PATH` or `.data/emulator-baselines.json`) is schema-validated and every imported entry is downgraded to `USER_IMPORTED_UNVERIFIED` / `administrator-import` / `verifiedAt: null`, confidence capped at LOW. Imports can never escalate trust.
+- Pure engine compares only same family + relative path + same major.minor version. Handles match/mismatch/no-reference/incomplete/missing/inaccessible/conflict/legitimate-update/unverified/invalid-signature cases without a cheating verdict.
+- Assessments persist separately (`scan_baseline_states`, `scan_file_integrity_assessments`), survive restart, and are exposed via `GET /api/scanner/scans/:scanId/integrity` with summary + pagination.
+- Consequential states become deterministic findings; aggregate informational findings state when no verified baseline exists or files remain unverified. Signature anomalies are independent findings. Baseline failures are contained as scan warnings.
+- Frontend: typed client `getIntegrity`, evidence-page `IntegrityOverview` panel, finding integrity details, capability row, docs API/limits copy.
+
+### Verification (actual)
+- Server typecheck clean; **272 / 272** tests pass (full suite, including real-Windows integration).
+- Frontend **61 / 61** tests pass; typecheck clean; production build clean (only chunk-size warning).
+- READMEs updated (root + server) with 2B.3 behavior, API, structure and test counts.
+- No commits created.
+
+## Completed Task: Phase 2B.4
+
+### Final implementation
+- Added complete-workflow integration tests through the real orchestrator, SQLite and HTTP API: no emulator, multiple installations, verified match/mismatch/missing/denied files, conflicting references, no verified baseline.
+- Frontend now consumes `/emulators` and `/emulator-files` with validated clients and shows emulator discovery, installations, file hash/signature/version facts and a complete/partial coverage row inside the evidence window. Discovery and file failures are isolated with retry.
+- Imported baseline files above 2 MB are refused before parsing (security bound).
+- READMEs, docs and UI copy updated; no hardcoded scan results.
+- Full report: `docs/phase-2b4-integration-report.md`.
+
+### Real verification
+- Real Windows scan `scan-mvg90fue-1750e7`: 208 processes, 2 VERSION_MISMATCH installations, 0 confirmed 5.4 paths, 0 files, `baseline: null`, 0 findings, COMPLETED. Survived a backend restart with history and endpoints intact.
+- Performance: discovery 2.83 s, process inventory 2.77 s, sequential metadata 165.1 s for 72 unique files, total 170.8 s.
+- Server **277/277**, frontend **67/67**, typechecks clean, build clean.
+
+## Completed Task: Phase 2C.1
+
+### Final implementation
+- Added the read-only `SecurityPostureCollector` using the existing bounded PowerShell runner. Fixed queries: `Get-MpComputerStatus`, `Get-MpPreference` and SecurityCenter2 `AntiVirusProduct`; 20 s per-source bound and abort propagation.
+- Added validated security posture/source/observation contracts, bounded normalization (500 observations / 250 exclusions), duplicate suppression, `%USERPROFILE%` redaction and honest `COMPLETED` / `PARTIAL` / `UNAVAILABLE` / `FAILED` / `CANCELLED` vocabulary.
+- Added additive SQLite tables `scan_security_posture`, `scan_security_observations` and a scan index. Appends are idempotent; posture and observations survive restart.
+- Integrated a failure-isolated security stage after baseline comparison. Defender state and exclusions never create findings. `GET /api/scanner/scans/:scanId/security` exposes the persisted posture and observations.
+- Added the evidence-window Security posture panel (source states, protection observations, exclusions, warnings, limits, no-inspection and retry states), capability row and typed client.
+- No AI call, setting mutation, elevation, arbitrary command execution or excluded-file access was introduced.
+- Full report: `docs/phase-2c1-security-posture-report.md`.
+
+### Real verification
+- Real API/orchestrator/SQLite scan `scan-mvgap1wd-469d60`: **COMPLETED**, 209 processes, 0 findings, 0 warnings; all three security sources `AVAILABLE`; 26 observations, 16 path exclusions; Defender, real-time, antivirus, antispyware and tamper observed enabled; signature `1.461.112.0`; direct collection 8.1 s.
+- The security endpoint returned the same posture and 26 observations after a backend restart. Personal profile segments were redacted; no excluded file was opened.
+- Mocked provider tests cover unavailable, denied, unsupported, malformed, timeout, partial, cancellation and alternative-antivirus cases. A separate real-Windows integration test passed.
+- Server **301/301**, frontend **74/74**, both typechecks clean; production build successful (595.20 kB JS / 184.26 kB gzip, 96.12 kB CSS / 16.85 kB gzip; existing chunk-size advisory only).
+
+## Completed Task: Phase 2C.2
+
+### Final implementation
+- Added the read-only `StartupPersistenceCollector` using the existing bounded, abort-aware PowerShell runner. Fixed sources: six HKCU/HKLM Run/RunOnce keys (including WOW6432Node), two Startup folders and bounded scheduled-task metadata; 20 s per script.
+- Added validated startup inspection/source/entry contracts, deterministic IDs, 500-entry bound, duplicate suppression, conservative command parsing, profile/credential/bearer/URL-userinfo redaction and honest `COMPLETED` / `PARTIAL` / `UNAVAILABLE` / `FAILED` / `CANCELLED` vocabulary.
+- Startup folders inspect direct children only (200-item cap, `desktop.ini` skipped). Shortcut targets are read but never followed; outside-scope/malformed targets are unresolved/unsafe.
+- Task inspection keeps only non-Windows executable actions, caps at 100 and stores metadata rather than full definitions/XML. The cap is an explicit warning and forces the inspection `PARTIAL`.
+- Added additive SQLite tables `scan_startup_inspections`, `scan_startup_entries` and a scan index. Appends are idempotent; evidence survives restart.
+- Integrated a failure-isolated startup stage before security. Startup entries never create findings. `GET /api/scanner/scans/:scanId/startup` exposes the persisted inspection and paginated entries.
+- Added the evidence-window Startup & persistence panel (inspection status, source states, entries, unresolved parsing, warnings, limits, no-inspection and retry states), capability row and typed client.
+- No command execution, setting/task mutation, elevation, unbounded traversal or AI call was introduced.
+- Full report: `docs/phase-2c2-startup-persistence-report.md`.
+
+### Real verification
+- Real API/orchestrator/SQLite scan `scan-mvgcssuv-cae46b` on a temporary database: **COMPLETED_WITH_WARNINGS**, 226 processes, 108 startup entries, 9/9 sources `AVAILABLE`, 0 findings.
+- States: inspection `PARTIAL`; 107 `COLLECTED` / 1 `PARTIAL`; 94 `PARSED` / 1 `UNRESOLVED` / 13 `UNSAFE`; warnings `STARTUP_TASK_LIMIT` and `STARTUP_PARSE_UNRESOLVED`; direct collection ~8.2 s.
+- The `/startup` endpoint returned the same `PARTIAL` inspection and 108 entries after a backend restart. No personal profile path remained in commands/paths.
+- The real-Windows read-only integration test passed (~8.6 s); mocked collectors/providers cover empty, partial, denied, unsupported, malformed, broken, outside-scope, capped, cancellation and failure-isolation cases.
+- Server **335/335**, frontend **80/80**, both typechecks clean; production build successful (607.02 kB JS / 185.98 kB gzip, 96.67 kB CSS / 16.89 kB gzip; existing chunk-size advisory only).
+
+## Completed Task: Phase 2C.3
+
+### Final implementation
+- Compatible-baseline selection: newest earlier `COMPLETED` / `COMPLETED_WITH_WARNINGS` scan; exact platform/provenance and major.minor scanner-version compatibility. Failed, cancelled and running scans are skipped.
+- Deterministic comparator for emulator installations (path/registry identity, ambiguity), emulator files (relative-path intersection, hash/signature/first-observation/scope handling), startup entries (source-aware add/change/remove with cap guards) and security observations (source-aware value/exclusion changes).
+- Honest `NO_HISTORY` / `COMPLETE` / `PARTIAL` / `INCOMPLETE` / `INCOMPATIBLE` statuses, per-domain status/counts, deduped limitations, deterministic sorting/IDs and a 1,000-change cap.
+- Additive `scan_history_comparisons` and `scan_history_changes` tables with indexes; transactional idempotent replace; restart-safe reads.
+- Orchestrator comparison during `FINALIZING`; no lifecycle stage; failures isolated as `HISTORY_COMPARISON_FAILED`.
+- `GET /api/scanner/scans/:scanId/history` with bounded paging; typed client and evidence-window History panel with honest first-scan/incompatible/no-change states, change details, caveats, evidence links and load-more paging.
+- No AI call, finding, verdict, process termination, mutation or evidence execution was introduced.
+- Full report: `docs/phase-2c3-historical-evidence-report.md`.
+
+### Real verification
+- Baseline `scan-mvgh4l7o-99e80c`; compared `scan-mvgh8te4-b51963`: both `COMPLETED_WITH_WARNINGS`, ~162�168 s, 0 findings.
+- History result `PARTIAL`: 2 installations matched, 105 startup entries evaluated, 26 security observations compared, one `AMBIGUOUS_MATCH` (three same-named task records), task cap prevented add/remove claims.
+- The comparison and one change were returned unchanged after a backend restart.
+- Server **366/366**, frontend **90/90**, both typechecks clean; production build successful (625.24 kB JS / 189.23 kB gzip, 100.59 kB CSS / 17.29 kB gzip; existing chunk-size advisory only).
+
+## Completed Task: Phase 2C.4
+
+### Final implementation
+- Audited the repository first (`docs/phase-2c4-gap-report.md`): all 2A/2B/2C modules exist and run in the single scan lifecycle; the real gaps were the missing module-status model, missing per-module timing, missing module API/UI, and a missing consolidated e2e matrix.
+- Added the typed module-status contract (`SCAN_MODULE_NAMES`, `SCAN_MODULE_STATUSES`, `scanModuleStatusSchema`; a skipped module must state its reason) plus the additive `scan_module_status` table with idempotent upserts and a foreign key to `scanner_jobs`.
+- Instrumented the orchestrator: every module records `PENDING` at scan start, `RUNNING` while it runs, and one honest terminal status with measured duration, observed/checked counts, skip reason, detail, limitations and warnings. Cancelled/failed scans close unfinished modules as cancelled/failed or "not performed".
+- Added `GET /api/scanner/scans/:scanId/modules` (`{ modules, summary }`, 404 for unknown scans).
+- Frontend: shared `src/components/ui/module-status.tsx` � compact status strip in the console, full panel in the evidence page (status, duration, counts, reason, limitations, warnings, "Unavailable checks"); findings list now shows the finding category.
+- Added `server/tests/scanner-modules.test.ts` (8 tests) and `server/tests/phase-2c4-e2e.test.ts` (20 tests, one per specification scenario).
+- Full report: `docs/phase-2c4-integration-audit-report.md`.
+
+### Real verification
+- Real scan `scan-mvgj19j3-701b52` (`COMPLETED_WITH_WARNINGS`, 214 processes, 0 findings, 150.8 s) with measured module durations: process-inventory 137.1 s, security-posture 6.6 s, startup-persistence 4.6 s (PARTIAL), emulator-discovery 2.3 s, historical-comparison 0.03 s (PARTIAL, 3 changes), emulator-file-integrity PARTIAL (0 files � no confirmed install path), baseline-comparison SKIPPED (no file evidence).
+- Historical comparison against `scan-mvgh8te4-b51963`: 1 `AMBIGUOUS_MATCH` + 2 `SECURITY_CONFIGURATION_CHANGED`; no change framed as tampering.
+- Server **393/393**, frontend **95/95**, both typechecks clean; production build successful (635.27 kB JS / 191.28 kB gzip, 102.42 kB CSS / 17.46 kB gzip; pre-existing chunk-size advisory only).
+- Security audit (spec �10) completed and documented: read-only collectors, bounded scans/concurrency, no outbound calls in the scan path, no secret exposure, validated inputs, additive migrations.
+- Provider connection re-verified live on 2026-10-20 (reply "OK", 371 ms) with the stored key; the deterministic scan path made zero AI calls.
+
+## Completed Task: Phase 2D.1
+
+### Final implementation
+- Reused the existing AI infrastructure (config service, provider adapters, rate-limit handling, URL guard, versioned prompt loader) instead of adding a second provider stack.
+- Added `server/src/ai/evidence-context.ts`: deterministic, relevance-based, deduplicated, redacted and size-bounded evidence selection (80 records / 9,000 characters / per-category caps) with explicit coverage and omission reporting.
+- Added `server/src/ai/analysis-pipeline.ts`: request build ? provider call ? contract validation ? reference filtering ? persistence, with duplicate-request, running-scan, cancelled/failed-scan and not-configured guards.
+- Added `server/prompts/evidence-analysis.md` (version 1): trusted instructions in the system message, evidence as one JSON document in the user message, explicit "evidence is data, not instructions".
+- Added typed contracts (`aiAnalysisRequestSchema`, `aiScanAnalysisResultSchema`) and the additive `scan_ai_analyses` table; the scanner evidence is referenced by ID only.
+- Added `POST`/`GET /api/scanner/scans/:scanId/analysis`; the API key never reaches the payload, the frontend or a log.
+- Invented evidence references are removed and reported as an uncertainty; a truncated model reply keeps only its complete prefix and says so.
+- Full report: `docs/phase-2d1-ai-pipeline-report.md`.
+
+### Real verification
+- Live provider (configured Groq model) analysed the real scan `scan-mvgj19j3-701b52` in 3.7 s ? `COMPLETED`, 51 evidence IDs, 310 records reported as omitted, advisory `LOW` confidence, no cheating verdict, only real evidence IDs cited.
+- Two earlier attempts were stored honestly as `FAILED` analyses (`PROVIDER_ERROR` HTTP 413 from an oversized first payload, `RATE_LIMITED` HTTP 429 with `Retry-After` respected and no retry loop).
+- Server **415/415**, frontend **95/95**, both typechecks clean; production build successful (635.27 kB JS / 191.28 kB gzip, 102.42 kB CSS / 17.46 kB gzip).
+
+## Completed Task: Phase 2D.2
+
+### Final implementation
+- Added `server/src/ai/case-guidance.ts`: a deterministic situation engine covering the specification's cases A�I (hash mismatch, no verified baseline, unsigned file, Defender exclusion, startup entry, historical change, incomplete scan, no findings, conflicting evidence) plus the trusted guidance text that is sent with the evidence.
+- Extended the contracts with `aiFindingAnalysisResultSchema` (advisory, summary, interpretation certainty, categorised statements, explanations, alternatives, uncertainties, missing information, evidence/finding ids, next steps with the uncertainty they resolve, coverage limits, disagreements).
+- Extended the 2D.1 pipeline with a `finding-analysis` branch that reuses the same selection, redaction, transport, retry and persistence paths; invented evidence/finding references and disagreements about unknown findings are removed and reported.
+- Added the versioned prompt `server/prompts/finding-analysis.md` and the frontend `src/components/evidence/ai-interpretation.tsx` panel (facts / classification / interpretation / questions, alternatives, uncertainties, coverage limits, next checks, flagged disagreements, advisory label, honest failure states).
+- Deterministic findings are never rewritten � a regression test compares the finding rows before and after an analysis that reports a disagreement.
+- Full report: `docs/phase-2d2-finding-analysis-report.md`.
+
+### Real verification
+- Live provider analysed the real scan `scan-mvgj19j3-701b52` in 4.3 s ? `COMPLETED`, 51 evidence IDs, certainty `INSUFFICIENT_EVIDENCE`, statements correctly separated into FACT / CLASSIFICATION / INTERPRETATION / QUESTION with real evidence IDs, honest coverage limits and read-only next steps, no cheating verdict and no attribution.
+- Server **436/436**, frontend **103/103**, both typechecks clean; production build successful (647.24 kB JS / 193.67 kB gzip, 104.99 kB CSS / 17.74 kB gzip).
+
+## Completed Task: Phase 2D.3
+
+### Final implementation
+- Added `server/src/scanner/analysis/investigation-report.ts`: a versioned (schema v1), runtime-validated report with the ten required sections (metadata, executive summary, coverage, deterministic findings, integrity, historical changes, advisory AI interpretations, unresolved questions, methodology, final summary), built read-only from persisted state.
+- Added `server/src/scanner/analysis/investigation-report-markdown.ts`: a deterministic renderer that escapes every collected string, plus JSON export of the validated report.
+- Added the additive `scan_investigation_reports` table (one row per scan + schema version) and `GET /api/scanner/scans/:scanId/investigation?format=json|markdown`.
+- The AI contribution is composed from the already validated Phase 2D.1/2D.2 analyses, so report generation never calls the provider and can never fail because of it; the AI section is explicitly advisory.
+- Added the frontend report panel with the ten sections and JSON/Markdown export.
+- Full report: `docs/phase-2d3-investigation-report-report.md`.
+
+### Real verification
+- Real report for the real scan `scan-mvgj19j3-701b52`: 759 ms, `report:scan-mvgj19j3-701b52:v1`, status `PARTIAL` � 4 of 7 modules completed, 18 limitations, baseline unavailable, 3 historical changes vs `scan-mvgh8te4-b51963`, 2 advisory AI interpretations, 13 unresolved questions, 6 next steps.
+- Markdown export: 9,998 characters, escaped, and free of API-key/secret material.
+- Server **458/458**, frontend **109/109**, both typechecks clean; production build successful (659.14 kB JS / 195.52 kB gzip, 105.18 kB CSS / 17.76 kB gzip).
+
+## Next Task
+
+Phases 1 ? 6 are implemented. Remaining work is environmental, not code:
+configure real Google/GitHub credentials and a mail transport, then exercise
+those live flows on a machine with them. Optional follow-up: per-user scan
+ownership/authorization, a trusted vendor baseline, and a browser-E2E harness.
+
+## Completed Task: Phase 6A�6E � real authentication
+
+> **Product change (2026-10-21):** email verification was removed at the
+> user's request. Local accounts are usable immediately after registration
+> (emailVerifiedAt is set on creation); the `#verify` deep link, resend
+> endpoint and `AUTH_REQUIRE_EMAIL_VERIFICATION` setting are gone. Password
+> reset remains token-based as before. Tests were updated to 17 auth tests /
+> 585 total.
+
+### Final implementation
+- Server `src/auth/`: `password.ts` (Argon2id m=19456,t=2,p=1 + timing
+  equalizer), `tokens.ts` (32-byte tokens, SHA-256 at rest), `session.ts`
+  (opaque cookie sessions, rotation), `attempt-limiter.ts`, `email.ts`
+  (`none` / `file` providers), `oauth.ts` (state/PKCE helpers), `google.ts`
+  (OIDC + PKCE + nonce via `jose` JWKS, `email_verified` required),
+  `github.ts` (verified primary email required), `service.ts` (transactions,
+  account linking rules, token lifecycle), `repository.ts`, `schema.ts`
+  (additive tables: `users`, `oauth_identities`, `auth_tokens`, `sessions`,
+  `oauth_states`), `guard.ts`.
+- `routes/auth.ts`: register, login, logout, me, providers, password forgot / reset, Google and GitHub start/callback.
+- `env.ts` auth settings; `app.ts` registers `@fastify/cookie`, CORS
+  credentials, auth routes, optional session enforcement, `AuthOverrides`.
+- Frontend: `src/lib/auth-api.ts` (typed client), `src/lib/session.ts`
+  (server-backed), `src/App.tsx` (real session gate, OAuth query notices,
+  `completeSignIn` / `signOut`), `src/components/ui/sign-up.tsx` wired to the
+  API in both modes (sign-up and sign-in), password reset deep link,
+  provider buttons, notice + mode toggle + forgot link, minimum password
+  length 8. Scanner client now sends cookies.
+- OAuth return polish: `?auth=success` skips the startup splash and keeps the
+  sign-in gate mounted; the established session is handed to `sign-up.tsx`,
+  which plays the same welcome sequence as email sign-in (~2 s loading →
+  success → `Enter DYNIX`, auto-open after 2.2 s). Sign-up layout stability:
+  fixed icon/action slots (no width animation), `popLayout` step swaps,
+  reserved fieldset height, and a memoised gradient/vignette so typing no
+  longer re-rasterises the blurred SVG.
+- `server/.env.example` + `server/README.md` document every auth variable and
+  the Google / GitHub console setup.
+
+### Verification (actual)
+- `server`: `npm test` ? **585/585** (17 auth tests), `npx tsc --noEmit`
+  clean.
+- root: `npx vitest run --maxWorkers=2 --no-file-parallelism` ?
+  **140/140** (10 sign-up + 4 session tests), `npx tsc --noEmit` clean,
+  `npm run build` successful (458.49 kB JS / 144.65 kB gzip).
+- Manual end-to-end smoke against the real backend (temporary script, deleted):
+  register 201 ? login 200 + HttpOnly cookie ? `/me` 200 ? enforced
+  `/api/scans` 401 without / 200 with session ? logout ? `/me` 401. No token
+  appeared in any response.
+
+### Honest limitations
+- Live Google/GitHub round trips were **not** exercised: no client
+  credentials exist in this environment. Provider logic is covered by
+  injected transport fakes (URL/PKCE/state, create, reuse, link-conflict,
+  unverified email, provider error).
+- No SMTP transport is included. With `EMAIL_PROVIDER=none` the UI states the
+  message could not be sent; with `file` the link lands in
+  `server/.data/dev-mail/outbox.jsonl`.
+- Sessions identify users but scans are not yet ownership-scoped; enforcement
+  is a global gate (`AUTH_ENFORCE_SESSIONS`), off by default outside
+  production so the existing local workflow is unchanged.
+
+
+## Completed Task: Phases 2D.4 ? 2E.4 and V1�V4
+
+### Fixed defects (all with regression tests)
+1. A malformed model reply was not stored ? it is now persisted as a `FAILED`
+   analysis with its error code.
+2. The report could reference evidence that no longer existed ? AI and
+   current-change evidence ids are now validated against the persisted stores.
+3. Exported reports kept personal path segments and credential-shaped
+   arguments ? `redactReportText` now scrubs them before storage and export.
+4. A running AI analysis could not be cancelled ? the transport and the retry
+   wait accept an `AbortSignal` and `POST �/analysis/cancel` aborts the
+   analysis (`ANALYSIS_CANCELLED` is recorded).
+5. A locked database could fail a write immediately ? write transactions use
+   `BEGIN IMMEDIATE` and the connection sets `PRAGMA busy_timeout = 2000`.
+
+### Verification (actual)
+- Server **490/490** (23 AI-audit BDD + 9 2E BDD scenarios added), frontend
+  **109/109**, both typechecks clean, production build successful (659.14 kB JS
+  / 195.52 kB gzip, 105.18 kB CSS / 17.76 kB gzip).
+- Real scan `scan-mvgpippi-6d38b8`: 226 processes, 0 findings, 175.8 s;
+  report 32 ms; live AI analysis 3.96 s (52 evidence ids, certainty
+  `INSUFFICIENT_EVIDENCE`); after a backend restart the scan, analysis,
+  history and report are retrievable unchanged.
+- Security: no key in the frontend bundle, no `apiKey` field in `dist/`, no
+  database or config file bundled, backend bound to `127.0.0.1`.
+- Verdict: **READY FOR CONTROLLED DEMO**.
+
+---
+
+## Verification Commands (actual)
+```powershell
+# server
+npm run typecheck
+npm test
+# root
+npm run typecheck
+npm test
+npm run build
+# desktop packaging
+cd desktop
+npm test
+node scripts/build.mjs
+# packaged setup self-test (run from desktop/)
+$env:DYNIX_INSTALLER_SELF_TEST_OUT = "$env:TEMP\dynix-installer-selftest.json"
+Start-Process -FilePath '.\release\DYNIX-TRACE-Setup-1.0.0-win-x64\DYNIX TRACE Setup.exe' -ArgumentList '--self-test' -Wait -PassThru
+Get-Content -LiteralPath $env:DYNIX_INSTALLER_SELF_TEST_OUT -Raw
+```
+
+## Known limitations / blockers
+- No blocker.
+- No independently verified vendor baseline exists in the repository or in any approved source inspected so far. Real scans report `NO_VERIFIED_BASELINE_AVAILABLE` / no comparison and do not fabricate trusted comparisons.
+- Baseline entries for files outside the 2B.2 configured file rules are not inspected; missing-expected-file detection is limited to selected paths.
+- Sequential executable metadata inspection took ~165 s for 72 unique files on the real machine; correctness is preserved but this is a known performance cost.
+- No supported 5.4 emulator is installed on this machine; installation-specific behavior is fixture-tested and real 5.22/decoy entries are correctly reported as VERSION_MISMATCH.
+- AI is not part of the deterministic comparison path and scan AI analysis remains future Phase 2D work.
+- Security posture is best-effort and provider-dependent. A denied, unsupported or malformed query is not a negative protection result; Security Center product state is advisory and its numeric bitmask is not decoded into a verdict.
+- Cancelling during security collection records the scan as `CANCELLED` and persists no security posture, so its security endpoint returns `posture: null`.
+- Exclusions are configuration strings, not proof of malicious intent. Only the personal-profile segment is redacted; excluded content is never opened or scanned by 2C.1.
+- Startup coverage is bounded: six Run/RunOnce keys, two Startup folders and non-Windows executable task actions only. Services, drivers, Winlogon, Explorer extensions, AppInit, IFEO, WMI subscriptions and other autoruns are not inspected.
+- Scheduled tasks are metadata-only and capped at 100 actions; trigger detail is a class-name summary. Shortcut targets are never followed, and unquoted commands containing spaces remain unresolved.
+- Startup redaction is pattern-based; an unrecognized secret format may remain in preserved evidence. Cancelling during startup collection records `CANCELLED` and persists no inspection.
+- Historical comparison covers only the four persistent domains; processes are intentionally excluded. Startup add/remove claims are suppressed by caps or unavailable sources, file comparison uses only inspected-path intersection, and unstable installation identities remain ambiguous rather than guessed.
+- The local database does not cryptographically prove both historical scans came from the same physical machine; this limitation is stored with each comparison. Historical changes are not findings and never imply cheating.
+- Module status is measured per module: the process inventory dominates real scan time (~137 s of ~151 s on this machine) because executable metadata is collected sequentially; the file and baseline modules are skipped or partial when no installation has a confirmed path, and that is stated instead of simulated.
+- No verified vendor baseline exists, so real file-integrity comparisons stay informational; the baseline module reports `SKIPPED`/`UNAVAILABLE` rather than a clean result.
+- Phase 6 authentication is implemented and tested, but a live Google/GitHub round trip and real email delivery were not executed in this environment (no credentials, no SMTP transport). The UI states this honestly; the `file` email provider writes to a local dev outbox only.
+- Sessions identify users but scans are not ownership-scoped; `AUTH_ENFORCE_SESSIONS` is a global gate and defaults to off outside production to preserve the trusted local workflow.
+- The auth rate limiter is in-process, so it resets with the server and is not shared across instances (the deployment is a single local process).
+- GUI verification now combines component tests, a temporary Electron UI harness (1184x781; final Docs/Evidence views, 0 console errors) and a temporary interactive CDP-driven E2E walkthrough of the packaged setup and installed app; neither driver is a committed multi-page browser-E2E harness.
+- Native Windows desktop app + setup installer are built and verified on the final 15:59 build (packaged self-test 24/24 + embedded app 22/22, interactive E2E `ok: true`, 21 steps, 70.2 s), but **unsigned** (`Get-AuthenticodeSignature` reports `NotSigned` for both Setup and embedded app executables); public distribution requires an Authenticode code-signing certificate. Earlier final-build rerun attempts failed only while unrelated host applications kept commit-free memory near zero; after memory recovered the identical binaries passed with no source changes.
+- Setup-wizard legal documents are drafts (`LEGAL_DOCUMENT_SUITE_VERSION = '1.0.0-draft'`, marked "Draft - Counsel Review Required") and retain entity/jurisdiction/contact/address/date/license placeholders pending legal counsel review.
+- Desktop verification on 2026-12-26: (a) 15:39 build (historical; installer chrome/host code identical to final) - packaged setup self-test 24/24 + embedded app self-test 22/22 + bridge 7/7, and interactive normal-mode UI walkthrough (**ok: true**, 21 steps, 50.7 s, 0 unexpected console errors); (b) final 15:59 build - root/frontend/server/desktop suites, typechecks, installer lint, Electron Docs/Evidence UI harness all passed; packaged setup self-test **exit 0 in 37.4 s, 24/24 + embedded app 22/22** (33 progress events); interactive normal-mode E2E **ok: true**, 21 steps, 70.2 s, install 22.213 s with 15 monotonic progress samples, `setup.frameless-chrome` passed (frame 860x560 at 0,0; 0px borders/radius; no shadow; 44px header; 32px pill with 6px top/bottom and 12px right inset; 26x24 buttons; no-drag), zero unexpected console errors, cleanup + data isolation verified; (c) earlier 15:59 attempts failed under host low-memory (backend exit `3221226505` / `renderer.app-mounted` wait), cleared on rerun with no code changes. Temporary CDP drivers (`%TEMP%\opencode\dynix-e2e\e2e-full.mjs`, `%TEMP%\opencode\dynix-ui-check\ui-check.mjs`) and raw evidence are not committed test harnesses.
+
+---
+
+## Completed Task: Native Windows Desktop App + Setup Installer (2026-12-26)
+
+### Final implementation
+- `desktop/` packaging workspace: Electron app host (`app-host/`), setup host (`installer-host/`), wizard renderer (`installer/`, existing UI wired to native IPC only when `window.dynixInstaller.isNativeConnected === true`), and `scripts/build.mjs`.
+- Build stages the existing Vite frontend + compiled Fastify backend (`server/tsconfig.build.json`, production-only dependencies, prompts) and the setup UI (including its existing public assets); packages the app and setup with `@electron/packager` / Electron 45.8.2; generates the SHA-256 payload manifest and `SHA256SUMS.txt`.
+- Installed app host serves the frontend on an ephemeral `127.0.0.1` static server, spawns the backend on another loopback port via `ELECTRON_RUN_AS_NODE`, enforces sessions (`AUTH_ENFORCE_SESSIONS=true`), keeps AI unconfigured (`DYNIX_ALLOW_LOCAL_AI=false`), and exposes only the loopback API origin to the renderer.
+- Setup host validates target paths, verifies payload hashes before writing, stages and atomically swaps the install, writes shortcuts and the HKCU uninstall registration through injected capabilities, supports rollback/cancel, and runs `--self-test`.
+- Setup installer chrome fix: `.glass-window-frame` is full-bleed edge-to-edge (no border, radius, shadow or outer padding), the header is fixed at 44 px, and the native minimize/close pill is centered in an `absolute right-3 top-0 h-11` wrapper (6 px vertical inset, 12 px right-edge inset) with `no-drag`; native controls render only when the real host bridge is connected.
+- Docs/Evidence redesign: Docs `Bands` and `Runtime` sections are stacked vertically (no shared vertical start) and the shared scroll-spy reading line is `min(72 px, 18% of viewport height)`; Evidence uses flattened hairline-separated reading panels (15 `.reading-panel` sections, no nested `.glass-inset`/`.liquid-glass`, existing test ids and copy preserved) with a 13-row Report index whose active row auto-reveals inside the rail's own scroll area; ambient background video/WebGL shaders pause when hidden/unfocused/minimized or reduced motion is active, with shader pixel caps.
+
+### Verification (actual)
+- Final desktop build: `npm --prefix desktop run build` at `BelowNormal` priority, exit 0 in 92.7 s (`Done in 91.1 s`), `builtAtIso 2026-12-26T15:59:49.009Z`; **3,227 payload files / 392,700,902 bytes**, `resourcesBytes 484,441,800`, `signed: false`. The build retried once after two host-memory allocation failures while unrelated applications were running (no source changes needed).
+- Final suites after all source edits: frontend **17 files / 149 tests passed**; root + server typecheck clean; server **601 tests (600 passed, 1 skipped, 0 failed)**; desktop **15/15**; installer UI lint clean; root production build clean.
+- Final Docs + Evidence Electron UI harness (`%TEMP%\opencode\dynix-ui-check`, Electron 45.8.2 at 1184x781 serving final `dist/`, real Fastify with isolated temp data dir, real auth cookie, deterministic mock scan fixture `scan-my4ljz5l-f6bedc` - 5 processes, `COMPLETED`, 0 findings): **`ok: true`**, 0 console errors, 0 uncaught errors. Docs: 7-entry Contents rail/scroll-spy rendered; clicking `04 · Bands` scrolled to `scrollTop 1231` and made `04 · Bands` active; scrollHeight 2227/clientHeight 541; no horizontal overflow. Evidence: 13-entry Report index rendered beside 15 reading panels with **0 nested `.glass-inset` and 0 nested `.liquid-glass`**; initial `01 · Summary`; clicking `13 · Inventory` scrolled to `scrollTop 5026`, selected it and auto-revealed the active row (`activeVisible: true`); clicking `01 · Summary` returned to `scrollTop 4`; no horizontal overflow. Viewport hash `#evidence/scan-my4ljz5l-f6bedc`.
+- Packaged setup self-test and interactive E2E passed on the **final 15:59 build**:
+  - Packaged setup `--self-test`: **exit 0 in 37.4 s, 24/24 checks passed**, embedded installed-app self-test **22/22 passed**, preload bridge **7/7**, 33 native progress events; raw JSON `%TEMP%\opencode\dynix-packaged-selftest.json`.
+  - Interactive normal-mode E2E (packaged setup + installed app, real pointer/keyboard via CDP, temporary install target, shortcuts disabled, isolated `DYNIX_TRACE_USER_DATA_DIR`): **`ok: true`, 21 steps, 70.2 s** total; native install completed in 22.213 s with 15 monotonic progress samples; shortcuts disabled and no `.lnk` created; cleanup removed target/registry/userData with no leftover processes; installed-app sign-up -> authenticated home -> Console passed (`/api/auth/me` 200, capabilities 200, scans 200), zero unexpected console errors (two expected anonymous 401 logs); data isolation `db: true`, `backendLog: true`, `realAppDataUntouched: true`; `window.close()` exit 0. `setup.frameless-chrome` assertions: frame and environment at x=0/y=0 860x560; borders `0px`; radius `0px`; box-shadow `none`; header 44 px; controls wrapper 44 px; pill 32 px high with top 6 px, bottom 6 px and right-edge 12 px inset; controls `no-drag`; buttons 26x24; centered step indicator clear of the pill. Regenerated `01-legal-top.png` and `06-completion.png` confirmed no outer border ring and clean minimize/close controls.
+  - Earlier same-workstream suites: server **601 tests (600 passed, 1 skipped, 0 failed)**; targeted frontend runtime-bridge tests **39/39**; setup-wizard logic tests **10/10**.
+  - Raw temporary evidence: `%TEMP%\opencode\dynix-e2e\e2e-full-result.json`, screenshots `01-legal-top.png` ... `10-app-console.png` and driver `e2e-full.mjs`; `%TEMP%\opencode\dynix-ui-check\ui-check-result.json`, four screenshots and driver `ui-check.mjs`. None are committed.
+- **Memory-pressure note (resolved):** earlier attempts on the final 15:59 build failed inside the embedded backend/app startup only because unrelated host applications left commit-free memory near zero (backend exit `3221226505`; `renderer.app-mounted` fixed 700 ms wait). After host free commit memory recovered to ~1.2 GB, the identical final binaries passed the self-test and E2E with no source changes.
+
+### Defects fixed during verification
+- Electron's asar-patched `fs` made the installer treat payload `resources/app.asar` as a directory and made `fsp.rm` hang on folders containing `.asar`; engine and setup host now use `original-fs` under Electron.
+- Self-test/uninstall flows could quit via `window-all-closed` before writing diagnostics; fixed in both hosts.
+- Native setup IPC self-test needed the hidden window registered as `mainWindow`; fixed.
+- Frontend backend origin resolution now prefers `window.dynixTrace.apiBaseUrl` only for normalized HTTP loopback origins, else the browser default `http://127.0.0.1:3001`.
+- Installer chrome: removed the visible outer border ring and fixed the misaligned minimize/close pill (full-bleed frame, fixed 44 px header, centered controls pill; native controls only with the real host bridge).
+- Docs scroll-spy skipped short/side-by-side sections: stacked `docs-bands`/`docs-stack` vertically, reduced the reading line to `min(72px, 18%)`, and added scroll-end handling.
+- Evidence Report index clipped its last row and did not follow the active section: rail rows tightened to `py-1` and the active row auto-reveals inside the rail's own scroll area; all 13 rows fit at 1184x781.
+- Ambient background video/WebGL shaders now pause when hidden/unfocused/minimized or reduced motion is active, with shader pixel caps; Docs/Evidence were flattened into hairline-separated reading surfaces without nested blur/glass cards.
+- No new product defect was found in the final suites, packaged self-test/E2E rerun and UI harness; the earlier memory-pressure failures cleared on rerun.
+
+### Release artifacts (unsigned)
+- Release folder: `desktop/release/DYNIX-TRACE-Setup-1.0.0-win-x64/`
+- `DYNIX TRACE Setup.exe`: 250,923,008 bytes, SHA-256 `859ddbb32a4ae278fe7e2959465f0d038dbcc5845d9e42a97234317b30545ccf`
+- `resources/app.asar` (setup host): SHA-256 `6973c68363ac0ee247e0f51a7a0e7d3da53a80f95c31546753b442297244d5e1`
+- `resources/payload/payload-manifest.json`: SHA-256 `95208c966cee48a38a6cffdc5428322a455ef68792f0497215324e8a9ca4589c`
+- Installer UI assets (unchanged from 15:39): `index-Bd0i3LlK.js` (283,006 bytes, SHA-256 `e08ec969e62294f662e349326c072e885f5cc82d25a9613f2f48bc260a975ac1`) and `index-BrONN_n5.css` (51,226 bytes, SHA-256 `0e5e5116ab35aee7ae72a5f53292a268ffb91ab16a6433aa18fff400f4778fff`)
+- Payload installed-app `DYNIX TRACE.exe`: 250,922,496 bytes, SHA-256 `b4361ba60f121dab436043f7afabc50691b45dbef27161263981922d840f303a`
+- Payload installed-app `resources/app.asar`: 38,499 bytes, SHA-256 `d8b5e9a5b38006f8d72510a83e4eb4323eb4c92e8094efec7bbfd5f77ab9ef99`
+- `desktop/build/build-info.json`: builtAtIso `2026-12-26T15:59:49.009Z`, Electron 45.8.2, Node v26.13.1, `signed: false`, `resourcesBytes 484,441,800`.
+- `desktop/build/` and `desktop/release/` are ignored via `desktop/.gitignore`; no secrets or local data are staged. Both Setup and embedded app executables report `NotSigned` via `Get-AuthenticodeSignature`.
+
+### Related local fix (MSI App Player)
+- HD-Player crash dumps faulted in ReShade's `C:\Program Files\BlueStacks_msi5\opengl32.dll`; replaced with the Microsoft system `opengl32.dll` (983,040 bytes, SHA-256 `14c23c6c39e68ed25f7e74a002566165e636ed2b545a77605d1f7909d2e0654a`). Backup of ReShade files + restore script: `%USERPROFILE%\DynixFixBackup\BlueStacks-ReShade-20261226-190916\`. Do not copy ReShade's `opengl32.dll` back.
+- Evidence: stable 7m14s run 19:10:59–19:18:13 after the first fix; after re-applying the fix (~19:47), a new HD-Player run started 20:06:36 with no crash dumps after 19:43:32 (checked 20:09).
+
+### Honest release limits
+- Binaries are unsigned; Windows SmartScreen may warn. Signing requires a real Authenticode certificate.
+- Legal documents are drafts pending counsel review and retain placeholders.
+- Live OAuth round trips, SMTP delivery, trusted vendor baseline and real emulator 5.4 hardware remain external/unverified.

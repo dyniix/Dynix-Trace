@@ -21,6 +21,7 @@ export function scanStatusLabel(status: ScanLifecycleStatus): string {
 
 const STAGE_LABELS: Record<ScanProgressStage, string> = {
   INITIALIZING: "Initializing",
+  DISCOVERING_EMULATORS: "Discovering emulators",
   ENUMERATING_PROCESSES: "Enumerating processes",
   COLLECTING_PROCESS_METADATA: "Collecting process metadata",
   INSPECTING_EXECUTABLES: "Inspecting executables",
@@ -63,6 +64,8 @@ const SIGNATURE_LABELS: Record<SignatureStatus, string> = {
   UNSIGNED: "Unsigned",
   UNKNOWN: "Signature unknown",
   UNAVAILABLE: "Signature unavailable",
+  ACCESS_DENIED: "Signature check denied",
+  FILE_MISSING: "File missing",
 };
 
 export function signatureStatusLabel(status: SignatureStatus): string {

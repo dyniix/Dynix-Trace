@@ -9,5 +9,8 @@ export default defineConfig({
       "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
   },
-  server: { port: 5175, strictPort: true },
+  // Bound to the loopback interface explicitly: the default "localhost"
+  // binding resolves to IPv6 only on this machine, so http://127.0.0.1:5175
+  // was refused. The dev server must never be exposed to the network.
+  server: { port: 5175, strictPort: true, host: "127.0.0.1" },
 });

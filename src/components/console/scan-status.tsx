@@ -63,6 +63,8 @@ const SIGNATURE_TONES: Record<SignatureStatus, string> = {
   UNSIGNED: "border-white/15 bg-white/[0.04] text-white/60",
   UNKNOWN: "border-amber-300/25 bg-amber-400/[0.07] text-amber-100/85",
   UNAVAILABLE: "border-white/12 bg-white/[0.03] text-white/45",
+  ACCESS_DENIED: "border-amber-300/25 bg-amber-400/[0.07] text-amber-100/85",
+  FILE_MISSING: "border-white/12 bg-white/[0.03] text-white/45",
 };
 
 export function SignatureChip({

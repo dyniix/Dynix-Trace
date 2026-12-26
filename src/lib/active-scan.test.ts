@@ -14,6 +14,7 @@ function job(overrides: Partial<ScanJob> = {}): ScanJob {
     platform: "win32",
     scannerVersion: "1.0.0",
     collectorProvenance: "windows-native",
+    gameProfile: null,
     progress: null,
     checksAttempted: 4,
     checksCompleted: 4,

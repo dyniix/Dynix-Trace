@@ -151,6 +151,33 @@ export class AiConfigService {
     return toMetadata(this.readStored());
   }
 
+  /**
+   * Server-side only. Returns the stored credentials so the analysis
+   * pipeline can talk to the configured provider. The value never leaves the
+   * backend: no route, log or report exposes it.
+   */
+  getStoredCredentials(): {
+    provider: AiProviderId;
+    baseUrl: string;
+    model: string;
+    apiKey: string | null;
+    timeoutMs: number;
+    maxRetries: number;
+    organizationId: string | null;
+  } | null {
+    const record = this.readStored();
+    if (record === null) return null;
+    return {
+      provider: record.provider,
+      baseUrl: record.baseUrl,
+      model: record.model,
+      apiKey: record.apiKey,
+      timeoutMs: record.timeoutMs,
+      maxRetries: record.maxRetries,
+      organizationId: record.organizationId,
+    };
+  }
+
   isConfigured(): boolean {
     return this.readStored() !== null;
   }

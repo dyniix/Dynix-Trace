@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS scan_jobs (
   id TEXT PRIMARY KEY,
-  platform TEXT NOT NULL CHECK (platform IN ('msi_app_player', 'bluestacks_5', 'google_play_games_beta')),
+  platform TEXT NOT NULL CHECK (platform IN ('msi_app_player', 'bluestacks_5', 'bluestacks_4', 'google_play_games_beta')),
   game_target TEXT CHECK (game_target IS NULL OR game_target IN ('free_fire')),
   status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'claimed', 'running', 'completed', 'failed', 'cancelled')),
   progress REAL,
@@ -65,6 +65,10 @@ export function openDatabase(dbPath: string): DatabaseSync {
 
   const db = new DatabaseSync(dbPath);
   db.exec("PRAGMA foreign_keys = ON;");
+  // Phase 2E.3: a bounded wait for a locked database instead of an
+  // immediate "database is locked" failure. The wait is capped so a
+  // permanently locked database still fails fast and honestly.
+  db.exec("PRAGMA busy_timeout = 2000;");
   if (dbPath !== ":memory:") {
     db.exec("PRAGMA journal_mode = WAL;");
   }

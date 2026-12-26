@@ -1,266 +1,252 @@
 # DYNIX TRACE
 
-Integrity console for competitive gaming — concept UI.
-
 **Scan the signal. Trace the evidence. Reveal the truth.**
 
-100% legit branding concept. No cheats, no game modification, nothing here
-touches a game process.
+DYNIX TRACE is a read-only Windows integrity console for competitive gaming.
+It collects real local evidence (process inventory, emulator installations and
+files, startup persistence, Defender/Security Center posture and compatible
+scan history), computes deterministic findings and a transparent heuristic
+risk score, and presents the evidence in a desktop-style React UI packaged as a
+native Electron application.
 
-## Run
+An optional advisory AI layer can explain persisted evidence by reference
+only. It never changes recorded evidence, never invents evidence IDs and never
+declares cheating.
 
-```powershell
-npm install
-npm run dev
-```
+> **Release status:** source is public under the MIT License. The Windows
+> installer is an **unsigned controlled-demo build** and is **not published as
+> a public release** until Authenticode code signing is arranged. Installer
+> legal documents are explicitly marked drafts
+> (`1.0.0-draft`, "Counsel Review Required").
 
-→ **http://localhost:5175/** (5175 stays clear of the portfolio's 5173)
+## Safety and scope
 
-```powershell
-npm run build      # tsc --noEmit + vite build
-npm run typecheck
-npm test           # frontend unit tests (vitest + Testing Library)
-```
+- **Read-only.** DYNIX TRACE never terminates processes, edits or deletes
+  scanned files, modifies security settings or touches any game process.
+- **Evidence, not verdicts.** File names, unsigned binaries, hash changes,
+  startup entries and Defender exclusions are observations to inspect, never
+  proof of cheating. No rule or AI answer declares that someone cheated.
+- **Local-only by default.** The Fastify backend binds to `127.0.0.1`; there is
+  no telemetry or cloud sync. API keys and OAuth/SMTP secrets live only in the
+  gitignored `server/.env` / `server/.data/` on your machine.
+- **Honest states.** Checks that are unsupported, skipped, denied, partial or
+  unavailable say so explicitly with reasons instead of inventing results.
 
-## Local backend (AI configuration)
+## What is included
 
-The `server/` workspace is a local-only Node.js backend (Fastify + SQLite via
-`node:sqlite`, TypeScript run directly by Node — no build step). It stores
-scan-job data for a future scanner and owns the AI provider configuration.
-
-```powershell
-npm run dev:all    # frontend (Vite, :5175) + backend (Fastify, :3001) together
-npm run dev        # frontend only
-npm run dev:server # backend only (same as: cd server && npm run dev)
-```
-
-First time only: `cd server; npm install`.
-
-The frontend's **AI ACTIVE** control (inside the online status chip,
-top-right) opens a glass panel matching the target-selection modal: pick a provider
-(OpenAI, Anthropic, OpenRouter, Groq, Ollama, or any OpenAI-compatible
-custom endpoint — glass popup selector), set base URL / model / API key
-(password field with a show/hide control), tune an optional **Advanced**
-section (request timeout, max retries, organization ID), then
-**Test Connection**, **Save Configuration**, or **Reset** (two-step
-confirmation). A connection status line reports NOT CONNECTED /
-TESTING CONNECTION / CONNECTED / CONNECTION FAILED based on real
-backend probes — never simulated. The key is sent to the local backend
-and stored on disk there — it never lives in the browser or the bundle, and
-the API only ever reports `hasApiKey`. The backend blocks SSRF-style base
-URLs (loopback/private/metadata addresses) except for Ollama or with
-`DYNIX_ALLOW_LOCAL_AI=true`, and all admin routes are loopback-only.
-
-See `server/README.md` for env vars, the full API table, and the security
-model (including current limitations: no auth yet).
-
-## Trace console
-
-**EXPLORE CONSOLE** on the hero (and the `#console` hash) opens the real
-console — hash-routed, no router dependency. It reads live capabilities from
-the local scanner API and streams the backend's event feed into a fixed
-terminal window (red lines mark high-risk evidence, amber marks warnings —
-never decorative). Progress shows the current stage as a fraction of six
-(never fake percentages); cancel is two-step. Scans start in exactly one
-place: the hero's **INITIATE SCAN** button — the console is a viewer, so it
-never offers a start control of its own. When the console opens it
-auto-selects the newest recorded scan and, if one is still running, streams
-it live. A custom dropdown scan picker switches between recorded runs, and
-polling degrades honestly: if the backend goes away mid-scan, the feed pauses
-and says so instead of inventing failures. The page itself never scrolls: the
-whole screen is one fixed window sized to the viewport, the terminal takes
-the leftover height, and the scan id, lifecycle badge, stage, counts and
-report link live in the status row beneath it.
-
-While a scan is being watched in the console, its completion auto-opens the
-evidence browser at `#evidence/<scanId>`: a deterministic **heuristic** risk
-score (0–100, banded
-LOW / MODERATE / ELEVATED / HIGH) computed from transparent, capped rule
-weights over persisted evidence — masquerading system-binary names, unsigned
-or invalid executables in user-writable and temp locations — plus honest
-statistics (signature and hash coverage, path classes) and the full findings
-and process-evidence tables. Reports export as JSON (download or copy). Every
-empty, offline, unavailable and invalid-response state stays honest; nothing
-is simulated.
-
-## Evidence + Docs
-
-The **Evidence** page (`#evidence`, `#evidence/<scanId>`) is a per-scan
-evidence browser inside a liquid-glass window: a custom dropdown scan picker
-(it opens the newest recorded trace automatically), the heuristic risk score
-as a ring with its factors and a LOW→HIGH band scale, evidence-summary tiles
-with coverage bars (records, signatures, SHA-256 coverage, path classes),
-trace metadata, the findings panel, and the paginated process-evidence table
-— a fixed layout that always fits its window (cells truncate with full values
-on hover; no horizontal scroll anywhere). The scan's lifecycle status lives in
-a glass footer bar along the bottom of the window — scan id, status badge and
-process/finding counts — keeping the toolbar focused on picking and exporting.
-Internal scroll only, the page itself never scrolls (`#docs/<scanId>` URLs
-from older builds redirect here).
-
-The **Docs** page (`#docs`) is the project README as a page: the overview, the
-six-stage scan workflow (start → collect → normalize → inspect → rules →
-report), the three detection rules with their weights, the risk bands, the
-local API surface, and the honest limits — same fixed-size liquid-glass
-window with a prismatic rim and aurora light behind it, internal scroll only,
-with breathing room at the bottom.
-
-`src/lib/scanner-api.ts` is the typed client (validates response shapes,
-maps errors to `ScannerApiError`, dedupes StrictMode's duplicate GETs),
-`use-scan-polling.ts` owns the job polling loop, `use-scan-events.ts` owns
-the live event cursor (deduped by sequence number), and
-`src/components/console/*` + `src/components/evidence/*` +
-`src/components/docs/*` own the UI. The backend serves the feed and the
-report over `GET /api/scanner/scans/:id/events` and
-`GET /api/scanner/scans/:id/report` (see `server/README.md`). Frontend tests
-(`npm test`, 49) cover the client contract, the console states, the evidence
-browser (auto-open, picker switching, report states) and the docs page.
-
-## Stack
-
-React 19 · Vite 8 · TypeScript (strict) · Tailwind CSS v4 · motion v13 ·
-@paper-design/shaders-react (WebGL) · lucide-react
-Backend: Fastify 5 · node:sqlite · zod 4
-
-## Structure
-
-```
-src/
-  App.tsx                    hash router + persistent scene + route
-                             transitions — #console → console,
-                             #evidence[/<scanId>] → evidence browser,
-                             #docs → documentation, everything else → hero
-  data.ts                    all copy: brand, nav, hero lines, CTAs, statuses,
-                             session feed, game targets, modal + AI config
-                             + console + evidence + docs copy
-  index.css                  theme fonts + atmosphere layers
-                             (vignette, scanlines, grain, shimmer, sweep)
-                             + liquid-glass tokens (:root tint/blur/rim),
-                             glass window surfaces + footer strip utility,
-                             liquid-glass dropdown panels, prismatic rims and
-                             aurora glow + modal/panel styles
-  lib/
-    ai-config.ts             typed client for the local backend AI config API
-    scanner-api.ts           typed client for the local scanner API
-    use-scan-polling.ts      scan polling with backoff + degraded state
-    use-scan-events.ts       event-feed cursor polling for the live terminal
-    active-scan.ts           the single home-initiated scan: instant lock,
-                             run-until-terminal polling, reload adoption
-                             (makes parallel home scans impossible)
-    scan-format.ts           status labels, timestamps, sizes, durations
-  components/
-    ui/
-      scene-background.tsx   the one persistent background — mesh layers,
-                             atmosphere, sparks + the boost context pages
-                             use to accelerate it
-      hero.tsx               the home screen — nav, headline, initiate-scan
-                             CTA (starts the real scan), session feed,
-                             rotating seal
-      terminal.tsx           the fixed-window terminal (live + scripted modes)
-      target-modal.tsx       game-selection dialog (5 targets, confirm/cancel)
-      ai-config-panel.tsx    AI provider configuration dialog (glass panel)
-      scan-dropdown.tsx      custom listbox dropdown for scan picking
-                             (console + evidence)
-      monogram.tsx           shared D monogram + gradient defs
-    console/
-      console-view.tsx       viewer-only console — terminal feed, scan
-                             dropdown, status row
-      scan-status.tsx        scan-status / signature / field chips
-      evidence-table.tsx     paginated process evidence + detail rows
-      findings-list.tsx      findings with severity and evidence references
-    evidence/
-      evidence-view.tsx      evidence browser (#evidence + per-scan report:
-                             risk ring, coverage-bar stats tiles, metadata,
-                             findings, fixed-layout evidence table, scan
-                             dropdown, segmented JSON export)
-    docs/
-      docs-view.tsx          documentation page — README, workflow, rules
-server/                      local backend — see server/README.md
-public/
-  games/                     target icons, pre-scaled to 256px for the 44px
-                             UI frames (valorant, free-fire, bgmi,
-                             call-of-duty, minecraft)
-```
-
-## The scene
-
-The scene is **mounted once at the app root and never reloads**: the console,
-evidence browser and docs all sit on the exact same background as the home
-screen. Switching pages only swaps the foreground content — a calm fade-out /
-lift-in (≈0.45 s out, 0.75 s in; instant under reduced motion) — while the
-background keeps flowing, unbroken. The sliding page is clipped to the
-viewport while it animates, so a hop never flashes a scrollbar. Picking a
-different scan inside the evidence browser swaps content in place (the glass
-window stays put).
-
-- **MeshGradient** — two stacked WebGL layers: a flowing color field
-  (black → deep cyan → ember) with a soft 60%-opacity overlay drifting on top.
-  One set of canvas nodes lives for the whole session; both layers accelerate
-  ≈1.5× while a trace is running (hero) or while a scan is live (console).
-- **Rotating seal** — `PulsingBorder` ring with "DYNIX TRACE • SAME GAME, A
-  FAIRER TOMORROW • INTEGRITY CREATES BETTER GAMES" orbiting the D monogram.
-- **Trace CTA** — white body and a detached arrow disc (both 52px, 12px rest
-  gap kept fully clear — no glow between the shapes). On hover the whole button
-  lifts and a cyan sheen sweeps the body; the shapes stay separate (no
-  morph/stretch). Clicking opens the target-selection modal; after **CONTINUE**
-  a real scan starts on the local backend and the button becomes **TRACING…**
-  (spinner, mesh accelerates ≈1.5×) while the scene sweep plays out — the app
-  stays on the home screen. The console opens only when you ask it to
-  (**EXPLORE CONSOLE** or the top **CONSOLE** nav). If the scan can't start,
-  the scene returns to idle and an inline notice appears under the button.
-- **Glass chrome** — the evidence and docs windows, their toolbars and footer
-  strips are cut from one token-tuned liquid glass (`:root` tokens in
-  `index.css`: tint, blur, rim, top-edge highlight) so both pages read as the
-  same material over the shared scene.
-- **12 deterministic sparks** drift upward (cyan, three ember).
-- **Atmosphere** — vignette + CRT scanlines + film grain, and an animated
-  shimmer across the kicker line above the headline.
-
-## Interactions
-
-| Action | Effect |
+| Workspace | Purpose |
 |---|---|
-| Click **INITIATE SCAN** | opens the target-selection modal |
-| Select a game | row highlights, check marks it, summary + CONTINUE become active |
-| Press **CONTINUE** | stores the target, closes the modal, starts a real scan on the backend (sweep, mesh accelerates ≈1.5×, CTA becomes **TRACING…** with a spinner, status → SCANNING). Stays on the home screen; open the console whenever you want to watch |
-| Press **CANCEL** / **ESC** / click outside | closes the modal, no target change |
-| Hover **INITIATE SCAN** | button lifts, sheen sweep, arrow rotates 45° in place |
-| Backend refuses the scan | scene returns to idle, inline error notice under the CTA |
+| `src/` | React 19 + Vite 8 + TypeScript + Tailwind CSS v4 frontend: loading/sign-in gate, hero, console, evidence browser, Docs and investigation reports. |
+| `server/` | Fastify 5 + `node:sqlite` backend: scanner orchestration, read-only Windows collectors, deterministic rules, evidence persistence, advisory AI pipeline, accounts/sessions and OAuth, local admin API. |
+| `desktop/` | Native Windows packaging: Electron app host, setup installer host/engine and React setup-wizard UI. Builds a per-user installed application and `DYNIX TRACE Setup.exe`. |
+| `desktop/installer/` | Setup wizard UI (native IPC only when the real installer host bridge is connected; browser preview stays simulated). |
+| `docs/` | Architecture, phase audits, verification reports and OAuth setup guide. |
+| `dist/` | Current production frontend build output. |
 
-## Target selection
+### Scan and evidence workflow
 
-A modal dialog over the live scene — a liquid-glass panel (soft teal/gold
-internal reflections, fine top-edge highlight) — the backdrop's blur does the
-frosting so the icons stay pin-sharp, with the
-mesh background kept visible behind it. Lists the five games in spec order —
-01 Valorant, 02 Free Fire, 03 BGMI, 04 Call of Duty, 05 Minecraft — each with
-its icon; the whole row is the click target. Single-selection: the selected
-row gets a cyan tint plus a check icon (never color alone). The footer shows
-the selected target and keeps **CONTINUE** disabled until a choice is made;
-**CANCEL**, **ESC**, or an outside click closes without changes. **CONTINUE**
-starts a real scan on the local backend and plays the trace animation on the
-home screen (the console is opened by choice, not automatically). While that
-scan is queued or running the CTA is locked as **TRACING…** — leaving the page
-and coming back resumes it, and a page reload re-adopts the running scan from
-the backend — so clicks can never spawn parallel scans. The lock releases the
-moment the scan reaches a terminal state (completed, failed, or cancelled);
-if the backend refuses the start, the scene returns to idle with an inline
-notice under the CTA. The backdrop dims and blurs in
-together on a single ramp (no brightness pop). Focus is trapped in the dialog
-while open and returns to the CTA on close. Reduced-motion users get instant
-open/close transitions.
+1. **Start a scan** from the hero (**INITIATE SCAN**), choosing one of the
+   target game profiles. Scans run in the background with real progress and
+   cancellation; only one home-initiated scan can be active at a time.
+2. **Collect read-only evidence** on Windows: process inventory, emulator
+   discovery, bounded emulator file hashing/signature inspection, trusted
+   baseline comparison, startup persistence, security posture and compatible
+   historical comparison. Every module reports `COMPLETED`, `PARTIAL`,
+   `SKIPPED`, `UNAVAILABLE`, `FAILED` or `CANCELLED` with timing and reason.
+3. **Review deterministic results**: three transparent detection rules,
+   capped heuristic risk bands (`LOW` to `HIGH`), findings with evidence
+   references, coverage/statistics and module status.
+4. **Investigate**: Evidence panels for emulator files, baseline integrity,
+   startup persistence, security posture, historical changes, advisory AI
+   interpretations and a per-scan investigation report exported as JSON or
+   escaped Markdown.
+5. **Account gate**: email/password (Argon2id) and Google/GitHub OAuth are
+   available; the browser holds only an opaque `HttpOnly` session cookie.
+   Scans identify the signed-in user but are not ownership-scoped.
 
-## Performance notes
+### Native desktop app and setup installer
 
-Tuned for i7-4770 / RTX 3050 class hardware:
+- Installed app (`DYNIX TRACE.exe`) launches the existing frontend and backend
+  on loopback, with production session enforcement on and local AI disabled by
+  default.
+- Setup wizard validates the target path, verifies payload SHA-256 hashes,
+  stages and atomically installs, supports shortcuts (optional), writes a
+  per-user HKCU uninstall entry, generates an embedded SHA-256 payload manifest
+  and ships with `--self-test` diagnostics.
+- The installer uses an edge-to-edge 860x560 frameless window with a 44 px
+  header and native minimize/close controls only when the host bridge is
+  connected.
+- Verified on 2026-12-26 on Windows 11: frontend **149/149**, server **600
+  passed + 1 skipped / 601**, desktop **15/15**, root/server typechecks and
+  installer lint clean, production build clean, packaged self-test **24/24 +
+  embedded app 22/22**, 21-step interactive E2E passed (`ok: true`, 70.2 s), and
+  Electron Docs/Evidence UI harness passed. See
+  [`docs/DYNIX-TRACE-FINAL-VERIFICATION-REPORT.md`](docs/DYNIX-TRACE-FINAL-VERIFICATION-REPORT.md).
 
-- Two WebGL mesh layers + the pulsing seal, everything else is static CSS gradients
-- Sparks and entrances animate `transform` + `opacity` only
-- No canvas work outside the two shaders (mesh + seal)
+## Requirements
 
-## Tuning
+- **Node.js >= 23.6** (verified with Node v26.13.1 / npm 11.x). The server runs
+  TypeScript directly through Node's built-in type stripping, so no backend
+  build step is required for development.
+- **Windows 10/11** for the real scanner collectors and native desktop build.
+  Non-Windows hosts can run the frontend/backend test suites, but scanner
+  capabilities honestly report unavailable.
+- A Chromium-family browser for frontend development.
 
-- Colors → `colors` arrays in `hero.tsx` (mesh + seal)
-- Copy → `src/data.ts` (hero lines, CTA labels, statuses, session feed, modal copy)
-- Targets → `GAMES` in `data.ts` (label, icon path, spec order); icons live in `public/games/`
-- Seal text → `ROTATING_TEXT` in `data.ts`
+## Quick start
+
+```powershell
+# from the repository root
+npm install
+cd server
+npm install
+cd ..
+
+# frontend (http://127.0.0.1:5175) + backend (http://127.0.0.1:3001)
+npm run dev:all
+```
+
+Or run each workspace separately:
+
+```powershell
+npm run dev        # frontend only
+npm run dev:server # backend only (equivalent: cd server; npm run dev)
+```
+
+The frontend dev server binds to `127.0.0.1:5175`; the backend binds to
+`127.0.0.1:3001` by default. The browser app's startup gate uses real
+server-backed sessions; the backend ships with `AUTH_ENFORCE_SESSIONS=false`
+outside production so local demo usage stays possible. The packaged desktop app
+sets `AUTH_ENFORCE_SESSIONS=true` and `DYNIX_ALLOW_LOCAL_AI=false`.
+
+Copy `server/.env.example` to `server/.env` to customize configuration. Never
+commit `server/.env`, `server/.data/`, the SQLite database, or any API keys.
+See [`server/README.md`](server/README.md) for all environment variables, API
+endpoints, storage layout and security notes, and
+[`docs/oauth-setup.md`](docs/oauth-setup.md) for Google/GitHub OAuth setup.
+
+### Configuration highlights
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `HOST` / `PORT` | `127.0.0.1` / `3001` | Backend bind address and port. Keep loopback-only. |
+| `CORS_ORIGINS` | `http://localhost:5175,http://127.0.0.1:5175` | Allowed dev browser origins. |
+| `DATA_DIR` | `.data` under `server/` | SQLite database, AI config and local data. |
+| `DYNIX_ALLOW_LOCAL_AI` | `false` | Allow local/private AI provider URLs (e.g. Ollama); desktop app keeps this `false`. |
+| `AUTH_ENFORCE_SESSIONS` | `false` dev (`true` in production) | Require a signed-in session for API requests. |
+| `EMAIL_PROVIDER` | `none` | `none` or `file` (local dev outbox only; no SMTP transport). |
+| `GOOGLE_CLIENT_*` / `GITHUB_CLIENT_*` | empty | OAuth credentials; providers stay disabled until configured. |
+
+## Tests and builds
+
+Run commands from the repository root unless noted otherwise:
+
+```powershell
+# frontend
+npm test               # Vitest + Testing Library (17 files / 149 tests)
+npm run typecheck      # tsc --noEmit
+npm run build          # tsc --noEmit + vite build -> dist/
+
+# backend
+npm --prefix server test       # node:test (601 tests: 600 pass, 1 skipped on this host)
+npm --prefix server run typecheck
+
+# desktop engine/helper tests
+npm --prefix desktop test      # 15 tests
+
+# setup wizard UI lint
+npm --prefix desktop/installer run lint
+```
+
+### Build the native Windows app and setup installer
+
+Install all workspaces first (`npm install` at root, `server/`,
+`desktop/` and `desktop/installer/`), then from the repository root:
+
+```powershell
+npm --prefix desktop run build
+```
+
+Outputs (gitignored):
+
+- `desktop/build/` — staged frontend, compiled backend, packaging metadata,
+  `build-info.json` and the installer UI bundle.
+- `desktop/release/DYNIX-TRACE-Setup-1.0.0-win-x64/` — `DYNIX TRACE Setup.exe`
+  plus `SHA256SUMS.txt`.
+
+The build is explicitly **unsigned** (`signed: false` in `build-info.json`).
+Run the packaged self-test from `desktop/` after building:
+
+```powershell
+$env:DYNIX_INSTALLER_SELF_TEST_OUT = "$env:TEMP\dynix-packaged-selftest.json"
+& ".\release\DYNIX-TRACE-Setup-1.0.0-win-x64\DYNIX TRACE Setup.exe" --self-test
+```
+
+### Setup wizard preview
+
+```powershell
+cd desktop/installer
+npm install
+npm run dev     # http://127.0.0.1:3000 browser preview (native controls hidden)
+```
+
+## Architecture
+
+```
+src/                 React frontend (hash router; persistent WebGL scene)
+  components/        ui/ (hero, gate, loading, AI panel), console/,
+                     evidence/ (readings + panels), docs/
+  lib/               scanner-api, auth-api, session, active-scan,
+                     use-scan-polling, use-scan-events, use-section-nav
+server/
+  src/
+    scanner/         contracts, lifecycle, orchestrator, capabilities,
+                     read-only Windows collectors (processes, emulator
+                     discovery/files, baselines, startup, security, history),
+                     normalization, deterministic rules, module status
+    ai/              provider adapters/config, SSRF guard, prompts,
+                     evidence selection, analysis pipeline/contracts,
+                     finding analysis, investigation report
+    auth/            password hashing, sessions, OAuth (Google/GitHub),
+                     email outbox, rate limiting, loopback/guard helpers
+    routes/          scanner, auth, admin/AI routes
+  tests/             node:test unit/integration/API suites
+desktop/
+  app-host/          installed-app Electron host + loopback static server
+  installer-host/    setup host, install engine, payload verification
+  installer/         setup wizard React UI
+  tests/             desktop engine/helper tests
+  scripts/build.mjs  packaging pipeline + manifest/SHA256SUMS generation
+docs/                audits, phase reports, OAuth guide, verification report
+```
+
+The backend uses `server/src/scanner/windows/` collectors that are read-only
+PowerShell/CIM/registry queries with bounded timeouts and output caps. No
+anti-cheat bypass, kernel driver, process injection or game modification is
+included. See [`server/README.md`](server/README.md) for the full phase-by-phase
+technical detail and API table.
+
+## Known limitations and external verification gaps
+
+- **Code signing:** both `DYNIX TRACE Setup.exe` and the embedded
+  `DYNIX TRACE.exe` report `NotSigned`; no public installer release is
+  published until an Authenticode certificate is available. SmartScreen may
+  warn.
+- **Legal documents:** setup-wizard legal copy is a draft
+  (`LEGAL_DOCUMENT_SUITE_VERSION = '1.0.0-draft'`) with entity, jurisdiction,
+  contact, address, date and license placeholders awaiting counsel review.
+- **Not live-verified here:** Google/GitHub OAuth round trips (no credentials
+  committed), real SMTP delivery (the project only ships a local file outbox),
+  a verified vendor hash baseline (none exists in the repo; comparisons stay
+  informational) and actual emulator 5.4 hardware.
+- **Scanner coverage:** process metadata collection is sequential and can be
+  slow on large process lists; baseline comparisons are informational until a
+  trusted reference set is supplied. Scan modules honestly report skipped,
+  unavailable or partial states.
+- **Ownership scope:** accounts/sessions exist, but scans are not isolated per
+  user in the local single-user database.
+
+## License
+
+[MIT](LICENSE) © 2026 dyniix. Third-party dependencies remain under their own
+licenses.

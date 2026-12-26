@@ -3,7 +3,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { createTerminalSpriteSfx } from "@/components/ui/terminal-utils/sprite-audio";
 
-export type TerminalTheme = "carbon" | "midnight" | "paper";
+export type TerminalTheme = "carbon" | "midnight" | "paper" | "glass";
 
 export type TerminalLine =
   | { kind: "input"; text: string }
@@ -583,6 +583,28 @@ export function Terminal({
         badge: "border-amber-400/25 bg-amber-500/10 text-amber-100",
       };
     }
+    if (theme === "glass") {
+      return {
+        frame: "glass-inset",
+        header: "border-b border-white/[0.08]",
+        headerTextTitle: "text-white/65",
+        headerTextSub: "text-white/40",
+        glass: "bg-transparent",
+        glow: "",
+        btnGhost:
+          "border-white/10 bg-white/[0.04] text-zinc-200 hover:bg-white/[0.07]",
+        soundOn:
+          "border-white/10 bg-cyan-500/10 text-cyan-200 hover:bg-cyan-500/14",
+        soundOff:
+          "border-white/10 bg-white/[0.04] text-zinc-300/80 hover:bg-white/[0.07]",
+        promptSym: "text-emerald-300",
+        promptUser: "text-cyan-200",
+        promptTilde: "text-zinc-400",
+        typing: "text-zinc-200/85",
+        cursor: "bg-zinc-100/90",
+        badge: "border-amber-400/25 bg-amber-500/10 text-amber-100",
+      };
+    }
     return {
       frame:
         "border-white/10 bg-zinc-950 shadow-[0_30px_90px_-35px_rgba(0,0,0,0.75)]",
@@ -630,21 +652,26 @@ export function Terminal({
       )}
     >
       {/* Glow + noise */}
-      <div
-        aria-hidden
-        className={cn(
-          "pointer-events-none absolute -inset-8 rounded-[2.5rem] bg-gradient-to-br blur-3xl",
-          skin.glow,
-        )}
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -inset-3 rounded-[2.3rem] opacity-[0.12] mix-blend-overlay [background-image:url('data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22120%22%20height%3D%22120%22%3E%3Cfilter%20id%3D%22n%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%220.9%22%20numOctaves%3D%223%22%20stitchTiles%3D%22stitch%22/%3E%3C/filter%3E%3Crect%20width%3D%22120%22%20height%3D%22120%22%20filter%3D%22url(%23n)%22%20opacity%3D%220.6%22/%3E%3C/svg%3E')]"
-      />
+      {theme !== "glass" ? (
+        <>
+          <div
+            aria-hidden
+            className={cn(
+              "pointer-events-none absolute -inset-8 rounded-[2.5rem] bg-gradient-to-br blur-3xl",
+              skin.glow,
+            )}
+          />
+          <div
+            aria-hidden
+            className="pointer-events-none absolute -inset-3 rounded-[2.3rem] opacity-[0.12] mix-blend-overlay [background-image:url('data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22120%22%20height%3D%22120%22%3E%3Cfilter%20id%3D%22n%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%220.9%22%20numOctaves%3D%223%22%20stitchTiles%3D%22stitch%22/%3E%3C/filter%3E%3Crect%20width%3D%22120%22%20height%3D%22120%22%20filter%3D%22url(%23n)%22%20opacity%3D%220.6%22/%3E%3C/svg%3E')]"
+          />
+        </>
+      ) : null}
 
       <div
         className={cn(
-          "overflow-hidden rounded-[1.75rem] border",
+          "overflow-hidden border",
+          theme === "glass" ? "rounded-[14px]" : "rounded-[1.75rem]",
           fillHeight && "flex min-h-0 flex-1 flex-col",
           skin.frame,
         )}
@@ -768,11 +795,17 @@ export function Terminal({
         >
           <div
             aria-hidden
-            className="pointer-events-none absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-black/35 to-transparent"
+            className={cn(
+              "pointer-events-none absolute inset-x-0 top-0 h-10 bg-gradient-to-b to-transparent",
+              theme === "glass" ? "from-black/15" : "from-black/35",
+            )}
           />
           <div
             aria-hidden
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/45 to-transparent"
+            className={cn(
+              "pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t to-transparent",
+              theme === "glass" ? "from-black/20" : "from-black/45",
+            )}
           />
 
           <div className="space-y-2">

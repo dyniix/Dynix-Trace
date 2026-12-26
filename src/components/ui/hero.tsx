@@ -1,13 +1,13 @@
 import { useContext, useEffect, useRef, useState, type Ref } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { PulsingBorder } from "@paper-design/shaders-react";
-import { ArrowUpRight, LoaderCircle } from "lucide-react";
+import { ArrowUpRight, LoaderCircle, LogOut } from "lucide-react";
 import TargetModal from "@/components/ui/target-modal";
 import AiConfigPanel from "@/components/ui/ai-config-panel";
 import { Monogram, MonogramDefs } from "@/components/ui/monogram";
 import { SceneBoostContext } from "@/components/ui/scene-background";
 import { adoptRunningScan, startActiveScan, useActiveScan } from "@/lib/active-scan";
-import { ScannerApiError } from "@/lib/scanner-api";
+import { ScannerApiError, type ScanGameProfile } from "@/lib/scanner-api";
 import {
   AI_CONFIG,
   BRAND,
@@ -144,7 +144,7 @@ function RotatingSeal({ active, reduced }: { active: boolean; reduced: boolean }
   );
 }
 
-export default function Hero() {
+export default function Hero({ onSignOut }: { onSignOut: () => void }) {
   const [modalOpen, setModalOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [target, setTarget] = useState<Game | null>(null);
@@ -170,9 +170,12 @@ export default function Hero() {
   // The one place a scan starts: home → target → real scan. The trace
   // animation keeps running here until the scan reaches a terminal state —
   // and the button stays locked for exactly that window.
-  const beginScan = async () => {
+  //
+  // Phase 3A: the selected target's validated game profile travels with the
+  // request and is persisted with the scan.
+  const beginScan = async (profile: ScanGameProfile) => {
     try {
-      await startActiveScan();
+      await startActiveScan(undefined, profile);
     } catch (error) {
       setStartError(messageOf(error));
     }
@@ -189,12 +192,13 @@ export default function Hero() {
   };
 
   const confirmTarget = (id: string) => {
-    setTarget(GAMES.find((game) => game.id === id) ?? null);
+    const selected = GAMES.find((game) => game.id === id) ?? null;
+    setTarget(selected);
     setModalOpen(false);
     setStartError(null);
     requestAnimationFrame(() => {
       buttonRef.current?.focus();
-      void beginScan();
+      void beginScan(selected?.profile ?? "free_fire");
     });
   };
 
@@ -255,6 +259,18 @@ export default function Hero() {
               {AI_CONFIG.trigger}
             </button>
           </span>
+
+          {/* Phase 5: the sign-out control. It ends the local session and
+              returns the user to the sign-in screen. */}
+          <button
+            type="button"
+            onClick={onSignOut}
+            aria-label="Sign out"
+            className="inline-flex min-h-9 items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.25em] text-white/60 backdrop-blur transition-colors duration-150 hover:border-white/25 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 focus-visible:ring-offset-2 focus-visible:ring-offset-black"
+          >
+            <LogOut className="size-3.5 shrink-0" aria-hidden />
+            <span className="hidden sm:inline">Sign out</span>
+          </button>
         </div>
       </motion.nav>
 

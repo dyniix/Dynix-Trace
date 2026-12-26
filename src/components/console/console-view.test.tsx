@@ -24,6 +24,11 @@ const readyCapabilities: ScannerCapabilities = {
     executableMetadata: { available: true, reason: null },
     sha256Hashing: { available: true, reason: null },
     signatureVerification: { available: true, reason: null },
+    emulatorDiscovery: { available: true, reason: null },
+    emulatorFileIntegrity: { available: true, reason: null },
+    baselineComparison: { available: true, reason: null },
+    securityPosture: { available: true, reason: null },
+    startupPersistence: { available: true, reason: null },
   },
   limitations: [],
 };
@@ -35,6 +40,7 @@ function job(overrides: Partial<ScanJob> = {}): ScanJob {
     platform: "win32",
     scannerVersion: "1.0.0",
     collectorProvenance: "windows-native",
+    gameProfile: null,
     progress: null,
     checksAttempted: 4,
     checksCompleted: 4,
@@ -54,7 +60,7 @@ function runningJob(scanId: string): ScanJob {
   return job({
     scanId,
     status: "RUNNING",
-    progress: { stage: "ENUMERATING_PROCESSES", stageIndex: 1, totalStages: 6 },
+    progress: { stage: "ENUMERATING_PROCESSES", stageIndex: 2, totalStages: 7 },
     processCount: 0,
     findingsCount: 0,
     completedAt: null,
@@ -67,6 +73,20 @@ function eventFixture(seq: number, kind: ScanEvent["kind"], text: string): ScanE
 
 const scanCommand = "dynix-trace scan --profile=process-inventory";
 
+function moduleSummary() {
+  return {
+    total: 0,
+    completed: 0,
+    partial: 0,
+    skipped: 0,
+    unavailable: 0,
+    failed: 0,
+    pending: 0,
+    running: 0,
+    cancelled: 0,
+  };
+}
+
 function makeClient() {
   return {
     getCapabilities: vi.fn().mockResolvedValue(readyCapabilities),
@@ -78,6 +98,11 @@ function makeClient() {
     getFindings: vi.fn().mockResolvedValue([] as Finding[]),
     getScanEvents: vi.fn().mockResolvedValue({ events: [], nextAfter: null }),
     getScanReport: vi.fn().mockResolvedValue(null),
+    getModules: vi.fn().mockResolvedValue({ modules: [], summary: moduleSummary() }),
+    getAnalyses: vi.fn().mockResolvedValue({ analyses: [], count: 0, limit: 20, offset: 0 }),
+    runAnalysis: vi.fn(),
+    getInvestigationReport: vi.fn().mockRejectedValue(new Error("not used in the console")),
+    getInvestigationReportMarkdown: vi.fn().mockRejectedValue(new Error("not used in the console")),
   };
 }
 
@@ -190,7 +215,7 @@ describe("ConsoleView live terminal", () => {
     expect(await screen.findByText("enumerated 2 processes")).toBeTruthy();
     expect(screen.getByTestId("terminal-busy")).toBeTruthy();
     await screen.findByText(/Enumerating processes/);
-    expect(screen.getByText(/2\/6/)).toBeTruthy();
+    expect(screen.getByText(/3\/7/)).toBeTruthy();
 
     expect(client.startScan).not.toHaveBeenCalled();
     expect(bodyText()).not.toContain("%");

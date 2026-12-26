@@ -3,10 +3,13 @@ import { test } from "node:test";
 import type { DatabaseSync } from "node:sqlite";
 import { openDatabase } from "../src/db.ts";
 import { insertScanJob } from "../src/repositories.ts";
-import { scanJobSchema, type ScanJob } from "../src/scanner/contracts.ts";
+import { STARTUP_SOURCE_NAMES, scanJobSchema, type ScanJob } from "../src/scanner/contracts.ts";
 import { createScannerPersistence, ensureScannerSchema } from "../src/scanner/persistence.ts";
 import { mockProcessRecord } from "./support/scanner-mocks.ts";
 import { normalizeProcessRecord } from "../src/scanner/normalize.ts";
+import { normalizeSecurityInspection } from "../src/scanner/security-normalize.ts";
+import { normalizeStartupInspection } from "../src/scanner/startup-normalize.ts";
+import type { RawSecurityInspection, RawStartupInspection } from "../src/scanner/ports.ts";
 
 function openScannerDb(): DatabaseSync {
   const db = openDatabase(":memory:");
@@ -21,6 +24,7 @@ function baseJob(overrides: Partial<ScanJob> = {}): ScanJob {
     platform: "win32",
     scannerVersion: "mock-0.0.0",
     collectorProvenance: "mocked",
+    gameProfile: null,
     progress: null,
     checksAttempted: 0,
     checksCompleted: 0,
@@ -75,12 +79,12 @@ test("jobs round-trip through the persistence port", async () => {
   await persistence.updateJob("scan-persist-1", {
     status: "RUNNING",
     startedAt: "2026-01-01T00:00:01.000Z",
-    progress: { stage: "ENUMERATING_PROCESSES", stageIndex: 1, totalStages: 6 },
+    progress: { stage: "ENUMERATING_PROCESSES", stageIndex: 2, totalStages: 7 },
   });
   const running = await persistence.getJob("scan-persist-1");
   assert.equal(running?.status, "RUNNING");
   assert.equal(running?.progress?.stage, "ENUMERATING_PROCESSES");
-  assert.equal(running?.progress?.stageIndex, 1);
+  assert.equal(running?.progress?.stageIndex, 2);
   db.close();
 });
 
@@ -187,6 +191,105 @@ test("job listing returns newest first and respects the limit", async () => {
   );
   const limited = await persistence.listJobs({ limit: 1 });
   assert.equal(limited.length, 1);
+  db.close();
+});
+
+test("security posture and observations round-trip idempotently", async () => {
+  const db = openScannerDb();
+  const persistence = createScannerPersistence(db);
+  await persistence.createJob(baseJob());
+  const raw: RawSecurityInspection = {
+    observations: [
+      {
+        category: "DEFENDER_EXCLUSION",
+        label: "Excluded path",
+        value: "C:\\Tools",
+        valueStatus: "OBSERVED",
+        source: "defender-preferences",
+        completeness: "COMPLETE",
+        detail: "Defender exclusion type: path",
+        limitations: [],
+      },
+    ],
+    sourceStatuses: [
+      { source: "defender-status", status: "AVAILABLE", detail: null },
+      { source: "defender-preferences", status: "AVAILABLE", detail: null },
+      { source: "security-center", status: "AVAILABLE", detail: null },
+    ],
+    warnings: [],
+    limitations: [],
+  };
+  const normalized = normalizeSecurityInspection(raw, {
+    scanId: "scan-persist-1",
+    source: "mocked",
+    platform: "win32",
+    scannerVersion: "mock-0.0.0",
+    inspectedAt: "2026-01-01T00:00:00.000Z",
+    homePath: null,
+  });
+  await persistence.saveSecurityPosture("scan-persist-1", normalized.posture);
+  await persistence.appendSecurityObservations("scan-persist-1", normalized.observations);
+  await persistence.appendSecurityObservations("scan-persist-1", normalized.observations);
+
+  const posture = await persistence.getSecurityPosture("scan-persist-1");
+  assert.equal(posture?.status, "COMPLETED");
+  assert.equal(posture?.exclusionCount, 1);
+  const observations = await persistence.listSecurityObservations("scan-persist-1", {
+    limit: 10,
+    offset: 0,
+  });
+  assert.equal(observations.length, 1);
+  assert.equal(observations[0]?.observationId, "scan-persist-1:sec:0");
+  db.close();
+});
+
+test("startup inspection and entries round-trip idempotently", async () => {
+  const db = openScannerDb();
+  const persistence = createScannerPersistence(db);
+  await persistence.createJob(baseJob());
+  const raw: RawStartupInspection = {
+    entries: [
+      {
+        source: "registry-hkcu-run",
+        category: "REGISTRY_RUN",
+        entryType: "REGISTRY_VALUE",
+        name: "DemoAgent",
+        location: "HKCU Run",
+        command: '"C:\\Tools\\agent.exe" --startup',
+      },
+    ],
+    sourceStatuses: STARTUP_SOURCE_NAMES.map((source) => ({
+      source,
+      status: "AVAILABLE" as const,
+      detail: null,
+    })),
+    warnings: [],
+    limitations: [],
+  };
+  const normalized = normalizeStartupInspection(raw, {
+    scanId: "scan-persist-1",
+    source: "mocked",
+    platform: "win32",
+    scannerVersion: "mock-0.0.0",
+    inspectedAt: "2026-01-01T00:00:00.000Z",
+    homePath: null,
+  });
+  await persistence.saveStartupInspection("scan-persist-1", normalized.inspection);
+  await persistence.saveStartupInspection("scan-persist-1", normalized.inspection);
+  await persistence.appendStartupEntries("scan-persist-1", normalized.entries);
+  await persistence.appendStartupEntries("scan-persist-1", normalized.entries);
+
+  const inspection = await persistence.getStartupInspection("scan-persist-1");
+  assert.equal(inspection?.status, "COMPLETED");
+  assert.equal(inspection?.entryCount, 1);
+  const entries = await persistence.listStartupEntries("scan-persist-1", {
+    limit: 10,
+    offset: 0,
+  });
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0]?.name, "DemoAgent");
+  assert.equal(entries[0]?.executablePath, "C:\\Tools\\agent.exe");
+  assert.match(entries[0]?.entryId ?? "", /^scan-persist-1:startup:[a-f0-9]{20}$/);
   db.close();
 });
 

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import {
   createScannerClient,
   isTerminalStatus,
+  type ScanGameProfile,
   type ScanLifecycleStatus,
   type ScannerClient,
 } from "@/lib/scanner-api";
@@ -11,11 +12,18 @@ export type ActiveScanState = {
   starting: boolean;
   scanId: string | null;
   status: ScanLifecycleStatus | null;
+  /** Phase 3A — the game profile the running scan was started for. */
+  gameProfile: ScanGameProfile | null;
 };
 
 export type ActiveScanView = ActiveScanState & { inProgress: boolean };
 
-const IDLE: ActiveScanState = { starting: false, scanId: null, status: null };
+const IDLE: ActiveScanState = {
+  starting: false,
+  scanId: null,
+  status: null,
+  gameProfile: null,
+};
 const POLL_INTERVAL_MS = 2000;
 
 const singletonClient = createScannerClient();
@@ -85,7 +93,13 @@ async function pollScan(scanId: string): Promise<void> {
       setState(IDLE);
       return;
     }
-    setState({ starting: false, scanId, status: job.status });
+    setState({
+      starting: false,
+      scanId,
+      status: job.status,
+      // Phase 3A: the backend is the source of truth for the profile.
+      gameProfile: job.gameProfile ?? state.gameProfile,
+    });
     schedulePoll(scanId, POLL_INTERVAL_MS);
   } catch {
     // A transient read failure never unlocks the button — the scan may still
@@ -100,14 +114,21 @@ async function pollScan(scanId: string): Promise<void> {
  * Starts the single home-initiated scan. Duplicate calls while a scan is
  * starting or running are ignored, so rapid clicks can never spawn parallel
  * scans. Rethrows start failures after releasing the lock.
+ *
+ * Phase 3A: the selected game profile is part of the request and is kept in
+ * the store so the interface can show which target the running scan belongs
+ * to.
  */
-export async function startActiveScan(client: ScannerClient = activeClient): Promise<void> {
+export async function startActiveScan(
+  client: ScannerClient = activeClient,
+  gameProfile: ScanGameProfile = "free_fire",
+): Promise<void> {
   activeClient = client;
   if (deriveInProgress(state)) return;
-  setState({ starting: true, scanId: null, status: null });
-  let result: { scanId: string; status: ScanLifecycleStatus };
+  setState({ starting: true, scanId: null, status: null, gameProfile });
+  let result: { scanId: string; status: ScanLifecycleStatus; gameProfile: ScanGameProfile | null };
   try {
-    result = await client.startScan();
+    result = await client.startScan(gameProfile);
   } catch (error) {
     setState(IDLE);
     throw error;
@@ -116,7 +137,12 @@ export async function startActiveScan(client: ScannerClient = activeClient): Pro
     setState(IDLE);
     return;
   }
-  setState({ starting: false, scanId: result.scanId, status: result.status });
+  setState({
+    starting: false,
+    scanId: result.scanId,
+    status: result.status,
+    gameProfile: result.gameProfile ?? gameProfile,
+  });
   schedulePoll(result.scanId, 0);
 }
 
@@ -134,7 +160,14 @@ export async function adoptRunningScan(client: ScannerClient = activeClient): Pr
     if (state.scanId !== null || state.starting) return;
     const running = scans.find((scan) => !isTerminalStatus(scan.status));
     if (running === undefined) return;
-    setState({ starting: false, scanId: running.scanId, status: running.status });
+    setState({
+      starting: false,
+      scanId: running.scanId,
+      status: running.status,
+      // Phase 3A: the persisted profile of the adopted scan; unknown for a
+      // scan that was created before the profile dimension existed.
+      gameProfile: running.gameProfile ?? null,
+    });
     schedulePoll(running.scanId, 0);
   } catch {
     // Backend unreachable: stay idle and let an explicit start surface the error.

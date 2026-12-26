@@ -6,6 +6,7 @@
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-display: "Playfair Display", ui-serif, Georgia, Cambria, "Times New Roman", serif;
 }
 
 html {
@@ -102,11 +103,7 @@ body {
 /* ── liquid glass tokens — one place to tune every glass surface ── */
 
 :root {
-  --glass-tint: rgba(8, 18, 20, 0.55);
-  --glass-blur: blur(24px) saturate(165%) brightness(1.05);
-  --glass-border: rgba(190, 230, 226, 0.14);
-  --glass-highlight: rgba(255, 255, 255, 0.16);
-  --glass-duration: 520ms;
+  --glass-border: rgba(255, 255, 255, 0.1);
 }
 
 /* ── hidden scrollbars (console + report windows) ── */
@@ -120,152 +117,114 @@ body {
   display: none;
 }
 
-/* ── liquid glass surfaces + prismatic light ── */
-
-@property --prism-angle {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
+/* ── liquid glass surfaces ──
+   the window frame is fully transparent — no fill, no blur of its own — so
+   the mesh background flows straight through it. the frosted layers are the
+   inner tiles (.glass-inset), which blur that background naturally. */
 
 .liquid-glass {
-  --prism-angle: 0deg;
-
   position: relative;
   isolation: isolate;
 
-  background-color: var(--glass-tint);
-  background-image:
-    radial-gradient(ellipse 110% 70% at 10% -8%, rgba(94, 234, 212, 0.085), transparent 55%),
-    radial-gradient(ellipse 120% 90% at 102% 112%, rgba(148, 113, 255, 0.08), transparent 58%),
-    linear-gradient(160deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.012) 38%, rgba(255, 255, 255, 0.03));
+  background-color: transparent;
 
   border: 1px solid var(--glass-border);
 
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-
   box-shadow:
-    inset 0 1px 0 var(--glass-highlight),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.045),
-    inset 1px 0 0 rgba(255, 255, 255, 0.05),
-    inset -1px 0 0 rgba(255, 255, 255, 0.05),
-    0 32px 90px -28px rgba(0, 0, 0, 0.85),
-    0 0 110px -40px rgba(45, 212, 220, 0.38),
-    0 0 150px -48px rgba(167, 139, 250, 0.32);
-
-  transition:
-    background-color var(--glass-duration) ease,
-    backdrop-filter var(--glass-duration) ease,
-    -webkit-backdrop-filter var(--glass-duration) ease,
-    border-color var(--glass-duration) ease;
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 30px 80px -38px rgba(0, 0, 0, 0.6);
 }
 
-
-
-/* prismatic rim — a thin dispersed rainbow edge, like light bending at the bevel */
-.liquid-glass::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  border-radius: inherit;
-  padding: 1.5px;
-  pointer-events: none;
-  opacity: 0.58;
-  background: conic-gradient(
-    from var(--prism-angle, 0deg),
-    rgba(56, 232, 225, 0.6),
-    rgba(130, 160, 255, 0.42),
-    rgba(186, 120, 255, 0.52),
-    rgba(255, 96, 148, 0.44),
-    rgba(255, 176, 96, 0.38),
-    rgba(120, 230, 150, 0.4),
-    rgba(56, 232, 225, 0.6)
-  );
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  animation: prism-crawl 22s linear infinite;
-}
-
-/* faint specular sheen resting on the upper glass surface */
-.liquid-glass::after {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 55%;
-  z-index: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: 0.75;
-  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.05) 46%, transparent 62%);
-  background-size: 230% 100%;
-  animation: glass-sheen 17s ease-in-out infinite;
-}
-
-@keyframes prism-crawl {
-  to {
-    --prism-angle: 360deg;
-  }
-}
-
-@keyframes glass-sheen {
-  0%,
-  100% {
-    background-position: 130% 0;
-  }
-  50% {
-    background-position: -30% 0;
-  }
-}
-
-/* frosted inner tile for content sitting on top of a glass window */
+/* frosted inner tile — sits directly on the app background, blurs it through */
 .glass-inset {
-  border: 1px solid rgba(255, 255, 255, 0.075);
-  background:
-    linear-gradient(150deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.008) 45%),
-    rgba(255, 255, 255, 0.018);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.055);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
-/* window toolbar strip — a brighter glass shelf that separates chrome from content */
+/* window toolbar strip — thin frosted shelf over the background */
 .glass-toolbar {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.065), rgba(255, 255, 255, 0.012));
+  background: rgba(255, 255, 255, 0.03);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
-/* window footer strip — quiet shelf that anchors status rows under content */
+/* window footer strip — thin frosted shelf that anchors status rows under content */
 .glass-footer {
-  background: linear-gradient(0deg, rgba(6, 12, 14, 0.52), rgba(9, 17, 19, 0.22));
+  background: rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+/* reading room surfaces (Docs + Evidence) — ONE frosted window substrate,
+   flat hairline panels inside so content never stacks backdrop-filter layers */
+.reading-surface {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(110% 70% at 12% 0%, rgba(56, 189, 248, 0.08), transparent 58%),
+    radial-gradient(80% 60% at 100% 100%, rgba(249, 115, 22, 0.045), transparent 60%),
+    linear-gradient(180deg, rgba(11, 21, 24, 0.9) 0%, rgba(6, 12, 15, 0.94) 100%);
+  border: 1px solid rgba(196, 236, 238, 0.17);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 32px 80px -40px rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(20px) saturate(130%);
+  -webkit-backdrop-filter: blur(20px) saturate(130%);
+}
+
+.reading-toolbar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015));
+  border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.reading-footer {
+  background: rgba(4, 10, 12, 0.35);
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.reading-panel {
+  position: relative;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.032) 0%, rgba(255, 255, 255, 0.012) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .reading-surface {
+    background: #091317;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .reading-toolbar,
+  .reading-footer,
+  .reading-panel {
+    background: rgba(255, 255, 255, 0.03);
+  }
 }
 
 /* frosted control — buttons that sit on glass and must not sink into it */
 .glass-btn {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.028));
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 10px 22px -14px rgba(0, 0, 0, 0.85);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
   transition:
     background 0.18s ease,
     border-color 0.18s ease,
-    box-shadow 0.18s ease,
     transform 0.12s ease;
 }
 
 .glass-btn:hover:not(:disabled) {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
-  border-color: rgba(190, 240, 235, 0.3);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    0 12px 26px -14px rgba(0, 0, 0, 0.9),
-    0 0 24px -10px rgba(45, 212, 220, 0.35);
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.2);
 }
 
 .glass-btn:active:not(:disabled) {
@@ -288,87 +247,28 @@ body {
   -webkit-backdrop-filter: blur(20px) saturate(170%) brightness(1.06);
 }
 
-/* aurora light-leaks behind glass surfaces */
-.aurora-blob {
-  position: absolute;
-  border-radius: 50%;
-  opacity: 0.4;
-  mix-blend-mode: screen;
-  filter: blur(72px);
-  pointer-events: none;
-  will-change: transform;
-  animation: aurora-drift 26s ease-in-out infinite alternate;
-}
-
-.aurora-cyan {
-  background: radial-gradient(circle at 40% 40%, rgba(45, 212, 220, 0.6), transparent 64%);
-}
-
-.aurora-violet {
-  background: radial-gradient(circle at 50% 50%, rgba(160, 120, 255, 0.55), transparent 64%);
-}
-
-.aurora-rose {
-  background: radial-gradient(circle at 50% 50%, rgba(255, 105, 150, 0.42), transparent 64%);
-}
-
-.aurora-emerald {
-  background: radial-gradient(circle at 50% 50%, rgba(90, 230, 160, 0.36), transparent 64%);
-}
-
-@keyframes aurora-drift {
-  0% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(2.5rem, -1.5rem, 0) scale(1.08);
-  }
-  100% {
-    transform: translate3d(-2rem, 2rem, 0) scale(0.96);
-  }
-}
-
-/* dispersed light on small accent text (kickers, labels) */
-.prism-text {
-  background: linear-gradient(
-    94deg,
-    #7ee7e2 4%,
-    #9fb6ff 30%,
-    #d7a6ff 55%,
-    #ffadc4 76%,
-    #ffd9a6 96%
-  );
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  filter: drop-shadow(0 0 16px rgba(150, 210, 255, 0.22));
-}
-
 /* opaque fallbacks keep controls legible when glass is turned off */
 @media (prefers-reduced-transparency: reduce) {
   .liquid-glass {
     background: #0b1618;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-
-  .liquid-glass::before,
-  .liquid-glass::after {
-    display: none;
   }
 
   .glass-footer {
     background: rgba(7, 13, 15, 0.6);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 
   .glass-inset {
-    background: rgba(255, 255, 255, 0.03);
+    background: rgba(255, 255, 255, 0.04);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
 
   .glass-toolbar {
     background: rgba(255, 255, 255, 0.04);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 
   .glass-btn {
@@ -386,19 +286,11 @@ body {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
-
-  .aurora-blob {
-    display: none;
-  }
 }
 
 @media (prefers-contrast: more) {
   .liquid-glass {
     border-color: rgba(220, 245, 242, 0.4);
-  }
-
-  .liquid-glass::before {
-    opacity: 0.7;
   }
 }
 
@@ -437,6 +329,371 @@ body {
   to {
     transform: translateY(140vh);
   }
+}
+
+/* Phase 5 — the startup loading screen: a quiet logo and an indeterminate bar.
+   The global reduced-motion rule below already neutralises both animations. */
+.dynix-load-logo {
+  animation: dynix-load-logo 2.6s ease-in-out infinite;
+}
+
+@keyframes dynix-load-logo {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.dynix-load-bar {
+  animation: dynix-load-sweep 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes dynix-load-sweep {
+  0% {
+    transform: translateX(-130%);
+  }
+  100% {
+    transform: translateX(330%);
+  }
+}
+
+/* Phase 5 — the sign-in screen backdrop. */
+.dynix-auth-orb {
+  animation: dynix-auth-drift 22s ease-in-out infinite;
+}
+
+.dynix-auth-orb-b {
+  animation-duration: 28s;
+  animation-direction: reverse;
+}
+
+@keyframes dynix-auth-drift {
+  0% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(24px, -18px) scale(1.06);
+  }
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+}
+
+/* ── Phase 5 · glass controls (sign-in screen) ──
+   The rotating conic border and the travelling highlight are the signature
+   of the reference design. The shadcn CSS variables of the reference are
+   replaced by the project's own dark surface values: the "background" is the
+   near-black surface of the app, the "foreground" is white. */
+
+@property --angle-1 {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: -75deg;
+}
+
+@property --angle-2 {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: -45deg;
+}
+
+.glass-button-wrap {
+  --anim-time: 400ms;
+  --anim-ease: cubic-bezier(0.25, 1, 0.5, 1);
+  --border-width: clamp(1px, 0.0625em, 4px);
+  position: relative;
+  z-index: 2;
+  transform-style: preserve-3d;
+  transition: transform var(--anim-time) var(--anim-ease);
+}
+
+.glass-button-wrap:has(.glass-button:active) {
+  transform: rotateX(25deg);
+}
+
+.glass-button-shadow {
+  --shadow-cutoff-fix: 2em;
+  position: absolute;
+  width: calc(100% + var(--shadow-cutoff-fix));
+  height: calc(100% + var(--shadow-cutoff-fix));
+  top: calc(0% - var(--shadow-cutoff-fix) / 2);
+  left: calc(0% - var(--shadow-cutoff-fix) / 2);
+  filter: blur(clamp(2px, 0.125em, 12px));
+  transition: filter var(--anim-time) var(--anim-ease);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.glass-button-shadow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.1));
+  width: calc(100% - var(--shadow-cutoff-fix) - 0.25em);
+  height: calc(100% - var(--shadow-cutoff-fix) - 0.25em);
+  top: calc(var(--shadow-cutoff-fix) - 0.5em);
+  left: calc(var(--shadow-cutoff-fix) - 0.875em);
+  padding: 0.125em;
+  box-sizing: border-box;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  transition: all var(--anim-time) var(--anim-ease);
+  opacity: 1;
+}
+
+.glass-button {
+  -webkit-tap-highlight-color: transparent;
+  backdrop-filter: blur(clamp(1px, 0.125em, 4px));
+  transition: all var(--anim-time) var(--anim-ease);
+  background: linear-gradient(-75deg, rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.05));
+  box-shadow:
+    inset 0 0.125em 0.125em rgba(255, 255, 255, 0.05),
+    inset 0 -0.125em 0.125em rgba(0, 0, 0, 0.5),
+    0 0.25em 0.125em -0.125em rgba(255, 255, 255, 0.2),
+    0 0 0.1em 0.25em inset rgba(0, 0, 0, 0.2),
+    0 0 0 0 rgba(0, 0, 0, 0);
+}
+
+.glass-button:hover {
+  transform: scale(0.975);
+  backdrop-filter: blur(0.01em);
+  box-shadow:
+    inset 0 0.125em 0.125em rgba(255, 255, 255, 0.05),
+    inset 0 -0.125em 0.125em rgba(0, 0, 0, 0.5),
+    0 0.15em 0.05em -0.1em rgba(255, 255, 255, 0.25),
+    0 0 0.05em 0.1em inset rgba(0, 0, 0, 0.5),
+    0 0 0 0 rgba(0, 0, 0, 0);
+}
+
+.glass-button-text {
+  color: rgba(255, 255, 255, 0.9);
+  text-shadow: 0 0.25em 0.05em rgba(255, 255, 255, 0.1);
+  transition: all var(--anim-time) var(--anim-ease);
+}
+
+.glass-button:hover .glass-button-text {
+  text-shadow: 0.025em 0.025em 0.025em rgba(255, 255, 255, 0.12);
+}
+
+.glass-button-text::after {
+  content: "";
+  display: block;
+  position: absolute;
+  width: calc(100% - var(--border-width));
+  height: calc(100% - var(--border-width));
+  top: calc(0% + var(--border-width) / 2);
+  left: calc(0% + var(--border-width) / 2);
+  box-sizing: border-box;
+  border-radius: 9999px;
+  overflow: clip;
+  background: linear-gradient(var(--angle-2), transparent 0%, rgba(0, 0, 0, 0.5) 40% 50%, transparent 55%);
+  z-index: 3;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  background-size: 200% 200%;
+  background-position: 0% 50%;
+  transition:
+    background-position calc(var(--anim-time) * 1.25) var(--anim-ease),
+    --angle-2 calc(var(--anim-time) * 1.25) var(--anim-ease);
+}
+
+.glass-button:hover .glass-button-text::after {
+  background-position: 25% 50%;
+}
+
+.glass-button:active .glass-button-text::after {
+  background-position: 50% 15%;
+  --angle-2: -15deg;
+}
+
+.glass-button::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: 9999px;
+  width: calc(100% + var(--border-width));
+  height: calc(100% + var(--border-width));
+  top: calc(0% - var(--border-width) / 2);
+  left: calc(0% - var(--border-width) / 2);
+  padding: var(--border-width);
+  box-sizing: border-box;
+  background:
+    conic-gradient(
+      from var(--angle-1) at 50% 50%,
+      rgba(255, 255, 255, 0.5) 0%,
+      transparent 5% 40%,
+      rgba(255, 255, 255, 0.5) 50%,
+      transparent 60% 95%,
+      rgba(255, 255, 255, 0.5) 100%
+    ),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.5));
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  transition: all var(--anim-time) var(--anim-ease), --angle-1 500ms ease;
+  box-shadow: inset 0 0 0 calc(var(--border-width) / 2) rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.glass-button:hover::after {
+  --angle-1: -125deg;
+}
+
+.glass-button:active::after {
+  --angle-1: -75deg;
+}
+
+.glass-button-wrap:has(.glass-button:hover) .glass-button-shadow {
+  filter: blur(clamp(2px, 0.0625em, 6px));
+}
+
+.glass-button-wrap:has(.glass-button:hover) .glass-button-shadow::after {
+  top: calc(var(--shadow-cutoff-fix) - 0.875em);
+  opacity: 1;
+}
+
+.glass-button-wrap:has(.glass-button:active) .glass-button-shadow {
+  filter: blur(clamp(2px, 0.125em, 12px));
+}
+
+.glass-button-wrap:has(.glass-button:active) .glass-button-shadow::after {
+  top: calc(var(--shadow-cutoff-fix) - 0.5em);
+  opacity: 0.75;
+}
+
+.glass-button-wrap:has(.glass-button:active) .glass-button-text {
+  text-shadow: 0.025em 0.25em 0.05em rgba(255, 255, 255, 0.12);
+}
+
+.glass-button-wrap:has(.glass-button:active) .glass-button {
+  box-shadow:
+    inset 0 0.125em 0.125em rgba(255, 255, 255, 0.05),
+    inset 0 -0.125em 0.125em rgba(0, 0, 0, 0.5),
+    0 0.125em 0.125em -0.125em rgba(255, 255, 255, 0.2),
+    0 0 0.1em 0.25em inset rgba(0, 0, 0, 0.2),
+    0 0.225em 0.05em 0 rgba(255, 255, 255, 0.05),
+    0 0.25em 0 0 rgba(0, 0, 0, 0.75),
+    inset 0 0.25em 0.05em 0 rgba(255, 255, 255, 0.15);
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .glass-button::after,
+  .glass-button:hover::after,
+  .glass-button:active::after {
+    --angle-1: -75deg;
+  }
+
+  .glass-button .glass-button-text::after,
+  .glass-button:active .glass-button-text::after {
+    --angle-2: -45deg;
+  }
+}
+
+.glass-input-wrap {
+  position: relative;
+  z-index: 2;
+  transform-style: preserve-3d;
+  border-radius: 9999px;
+}
+
+.glass-input {
+  display: flex;
+  position: relative;
+  width: 100%;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  padding: 0.25rem;
+  -webkit-tap-highlight-color: transparent;
+  backdrop-filter: blur(clamp(1px, 0.125em, 4px));
+  transition: all 400ms cubic-bezier(0.25, 1, 0.5, 1);
+  background: linear-gradient(-75deg, rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.05));
+  box-shadow:
+    inset 0 0.125em 0.125em rgba(255, 255, 255, 0.05),
+    inset 0 -0.125em 0.125em rgba(0, 0, 0, 0.5),
+    0 0.25em 0.125em -0.125em rgba(255, 255, 255, 0.2),
+    0 0 0.1em 0.25em inset rgba(0, 0, 0, 0.2),
+    0 0 0 0 rgba(0, 0, 0, 0);
+}
+
+.glass-input-wrap:focus-within .glass-input {
+  backdrop-filter: blur(0.01em);
+  box-shadow:
+    inset 0 0.125em 0.125em rgba(255, 255, 255, 0.05),
+    inset 0 -0.125em 0.125em rgba(0, 0, 0, 0.5),
+    0 0.15em 0.05em -0.1em rgba(255, 255, 255, 0.25),
+    0 0 0.05em 0.1em inset rgba(0, 0, 0, 0.5),
+    0 0 0 0 rgba(0, 0, 0, 0);
+}
+
+.glass-input::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: 9999px;
+  width: calc(100% + clamp(1px, 0.0625em, 4px));
+  height: calc(100% + clamp(1px, 0.0625em, 4px));
+  top: calc(0% - clamp(1px, 0.0625em, 4px) / 2);
+  left: calc(0% - clamp(1px, 0.0625em, 4px) / 2);
+  padding: clamp(1px, 0.0625em, 4px);
+  box-sizing: border-box;
+  background:
+    conic-gradient(
+      from var(--angle-1) at 50% 50%,
+      rgba(255, 255, 255, 0.5) 0%,
+      transparent 5% 40%,
+      rgba(255, 255, 255, 0.5) 50%,
+      transparent 60% 95%,
+      rgba(255, 255, 255, 0.5) 100%
+    ),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.5));
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  transition: all 400ms cubic-bezier(0.25, 1, 0.5, 1), --angle-1 500ms ease;
+  box-shadow: inset 0 0 0 calc(clamp(1px, 0.0625em, 4px) / 2) rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.glass-input-wrap:focus-within .glass-input::after {
+  --angle-1: -125deg;
+}
+
+.glass-input-text-area {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  pointer-events: none;
+}
+
+.glass-input-text-area::after {
+  content: "";
+  display: block;
+  position: absolute;
+  width: calc(100% - clamp(1px, 0.0625em, 4px));
+  height: calc(100% - clamp(1px, 0.0625em, 4px));
+  top: calc(0% + clamp(1px, 0.0625em, 4px) / 2);
+  left: calc(0% + clamp(1px, 0.0625em, 4px) / 2);
+  box-sizing: border-box;
+  border-radius: 9999px;
+  overflow: clip;
+  background: linear-gradient(var(--angle-2), transparent 0%, rgba(0, 0, 0, 0.5) 40% 50%, transparent 55%);
+  z-index: 3;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  background-size: 200% 200%;
+  background-position: 0% 50%;
+  transition:
+    background-position calc(400ms * 1.25) cubic-bezier(0.25, 1, 0.5, 1),
+    --angle-2 calc(400ms * 1.25) cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.glass-input-wrap:focus-within .glass-input-text-area::after {
+  background-position: 25% 50%;
 }
 
 /* ── reduced motion ── */

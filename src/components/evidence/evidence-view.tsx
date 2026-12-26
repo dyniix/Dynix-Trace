@@ -14,7 +14,7 @@ import {
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
-import { BRAND, BRAND_SUB, CONSOLE, EVIDENCE } from "@/data";
+import { BRAND, BRAND_SUB, CONSOLE, EVIDENCE, GAME_PROFILE_LABELS } from "@/data";
 import {
   createScannerClient,
   isTerminalStatus,
@@ -25,6 +25,7 @@ import {
   type ScannerClient,
 } from "@/lib/scanner-api";
 import { useScanPolling } from "@/lib/use-scan-polling";
+import { useSectionNav } from "@/lib/use-section-nav";
 import {
   formatDuration,
   formatTimestamp,
@@ -35,6 +36,16 @@ import { Monogram, MonogramDefs } from "@/components/ui/monogram";
 import ScanDropdown from "@/components/ui/scan-dropdown";
 import EvidenceTable from "@/components/console/evidence-table";
 import FindingsList from "@/components/console/findings-list";
+import EmulatorEvidence from "@/components/evidence/emulator-evidence";
+import AiInterpretationPanel from "@/components/evidence/ai-interpretation";
+import HistoryChangesPanel from "@/components/evidence/history-changes";
+import InvestigationReportPanel from "@/components/evidence/investigation-report";
+import ModuleStatusPanel from "@/components/ui/module-status";
+import InvestigationDashboard from "@/components/evidence/investigation-dashboard";
+import ScanHistoryPanel from "@/components/evidence/scan-history";
+import IntegrityOverview from "@/components/evidence/integrity-overview";
+import SecurityPosturePanel from "@/components/evidence/security-posture";
+import StartupPersistencePanel from "@/components/evidence/startup-persistence";
 import { ScanStatusBadge } from "@/components/console/scan-status";
 
 const defaultClient = createScannerClient();
@@ -83,8 +94,20 @@ function isNotFound(error: unknown): boolean {
   return error instanceof ScannerApiError && (error.code === "SCAN_NOT_FOUND" || error.status === 404);
 }
 
-function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <section className={`glass-inset rounded-2xl p-5 ${className}`}>{children}</section>;
+function Panel({
+  children,
+  className = "",
+  id,
+}: {
+  children: ReactNode;
+  className?: string;
+  id?: string;
+}) {
+  return (
+    <section id={id} className={`reading-panel scroll-mt-4 ${className}`}>
+      {children}
+    </section>
+  );
 }
 
 function PanelHeading({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
@@ -121,11 +144,9 @@ function Tile({
   className?: string;
 }) {
   return (
-    <div
-      className={`flex h-full flex-col rounded-xl border border-white/[0.065] bg-white/[0.018] p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] ${className}`}
-    >
+    <div className={`flex h-full flex-col bg-[rgba(7,16,19,0.72)] p-4 ${className}`}>
       <div className="flex items-center gap-2">
-        <span className="grid size-6 shrink-0 place-items-center rounded-md border border-cyan-300/20 bg-cyan-400/[0.06] text-cyan-100/75">
+        <span className="grid size-6 shrink-0 place-items-center rounded-md border border-cyan-300/15 bg-cyan-400/[0.05] text-cyan-100/75">
           {icon}
         </span>
         <p className="truncate font-mono text-[9.5px] uppercase tracking-[0.16em] text-white/45">
@@ -214,7 +235,7 @@ function RiskCard({ report }: { report: ScanReport }) {
   const dash = (Math.min(100, Math.max(0, report.risk.score)) / 100) * RING_CIRCUMFERENCE;
 
   return (
-    <Panel className="flex flex-col">
+    <Panel className="flex flex-col p-4 sm:p-5">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-mono text-[10px] font-semibold uppercase tracking-[0.22em] text-white/55">
           {EVIDENCE.riskLabel}
@@ -248,7 +269,7 @@ function RiskCard({ report }: { report: ScanReport }) {
             className={`font-mono text-[2.6rem] leading-none font-semibold tabular-nums ${style.text}`}
           >
             {report.risk.score}
-            <span className="ml-0.5 text-lg font-medium text-white/45">%</span>
+            <span className="ml-1 text-sm font-medium text-white/45">/100</span>
           </p>
         </div>
       </div>
@@ -308,18 +329,18 @@ function RiskCard({ report }: { report: ScanReport }) {
 function StatsCard({ report }: { report: ScanReport }) {
   const stats = report.stats;
   const totalRecords = Math.max(stats.evidenceRecords, 1);
-  const signaturesChecked =
-    stats.signatures.valid +
-    stats.signatures.unsigned +
-    stats.signatures.invalid +
-    stats.signatures.unknown +
-    stats.signatures.unavailable;
-  const signatureCoverage = Math.round((signaturesChecked / totalRecords) * 100);
+  // Only a determinate result (signed, unsigned, invalid) is a signature
+  // status that was actually established. An unknown or unavailable status
+  // means the check could not be completed, and it must not be presented as
+  // a completed check.
+  const signaturesDetermined =
+    stats.signatures.valid + stats.signatures.unsigned + stats.signatures.invalid;
+  const signatureCoverage = Math.round((signaturesDetermined / totalRecords) * 100);
   const hashesTotal = stats.hashes.present + stats.hashes.missing;
   const hashCoverage = hashesTotal > 0 ? Math.round((stats.hashes.present / hashesTotal) * 100) : 0;
 
   return (
-    <section className="glass-inset rounded-2xl p-4">
+    <section className="reading-panel p-4 sm:p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-0.5">
         <h2 className="font-mono text-[10px] font-semibold uppercase tracking-[0.22em] text-white/55">
           {EVIDENCE.statsLabel}
@@ -329,7 +350,7 @@ function StatsCard({ report }: { report: ScanReport }) {
         </span>
       </div>
 
-      <div className="grid auto-rows-fr gap-2.5 sm:grid-cols-2">
+      <div className="grid auto-rows-fr gap-px overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.06] sm:grid-cols-2">
         <Tile icon={<FileSearch aria-hidden className="size-3.5" />} label={EVIDENCE.statEvidence}>
           <p className="font-mono text-2xl leading-none tabular-nums text-white/85">
             {stats.evidenceRecords}
@@ -369,7 +390,7 @@ function StatsCard({ report }: { report: ScanReport }) {
             <StatRow label={EVIDENCE.sigNotChecked} value={stats.signatures.notChecked} />
           </div>
           <p className="mt-2 font-mono text-[9.5px] uppercase tracking-[0.14em] text-white/30">
-            {signatureCoverage}% checked
+            {signatureCoverage}% signature status determined
           </p>
         </Tile>
 
@@ -416,6 +437,13 @@ function StatsCard({ report }: { report: ScanReport }) {
 
 function MetaCard({ job, generatedAt }: { job: ScanJob; generatedAt: string }) {
   const entries = [
+    {
+      label: EVIDENCE.metaGameProfile,
+      value:
+        job.gameProfile === null
+          ? EVIDENCE.metaGameProfileUnknown
+          : (GAME_PROFILE_LABELS[job.gameProfile] ?? job.gameProfile),
+    },
     { label: EVIDENCE.metaStarted, value: formatTimestamp(job.startedAt) },
     { label: EVIDENCE.metaDuration, value: formatDuration(job.startedAt, job.completedAt) },
     { label: EVIDENCE.metaProcesses, value: String(job.processCount) },
@@ -424,7 +452,7 @@ function MetaCard({ job, generatedAt }: { job: ScanJob; generatedAt: string }) {
   ];
 
   return (
-    <section className="glass-inset rounded-2xl px-4 py-3.5">
+    <section className="reading-panel px-4 py-4 sm:px-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-mono text-[10px] font-semibold uppercase tracking-[0.22em] text-white/55">
           {EVIDENCE.metaLabel}
@@ -496,7 +524,7 @@ function ExportButtons({ report, scanId }: { report: ScanReport | null; scanId: 
     "inline-flex h-7.5 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 text-[10.5px] font-medium transition disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60";
 
   return (
-    <div className="glass-inset flex shrink-0 items-center gap-0.5 rounded-xl p-0.5">
+    <div className="inline-flex shrink-0 items-center gap-0.5 rounded-xl border border-white/[0.08] bg-white/[0.03] p-0.5">
       <button
         type="button"
         data-testid="evidence-export-json"
@@ -551,9 +579,34 @@ export default function EvidenceView({ scanId, client = defaultClient, pollInter
   const [notFound, setNotFound] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const refreshedForRef = useRef<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const reduced = useReducedMotion() ?? false;
 
   const activeScanId = selectedId;
+  const reportReady =
+    activeScanId !== null && !reportLoading && !notFound && reportError === null && report !== null;
+  const railRef = useRef<HTMLElement | null>(null);
+  const { activeId, scrollToSection } = useSectionNav(scrollRef, EVIDENCE.reportIndex, {
+    enabled: reportReady,
+    reducedMotion: reduced,
+  });
+
+  // Keep the active report-index row visible when the rail itself has to
+  // scroll on a short window.
+  useEffect(() => {
+    const rail = railRef.current;
+    if (!reportReady || !rail || rail.clientHeight === 0) return;
+    const activeButton = rail.querySelector<HTMLElement>('button[aria-current="location"]');
+    if (!activeButton) return;
+    const railRect = rail.getBoundingClientRect();
+    const buttonRect = activeButton.getBoundingClientRect();
+    const padding = 8;
+    if (buttonRect.top < railRect.top + padding) {
+      rail.scrollTop -= railRect.top + padding - buttonRect.top;
+    } else if (buttonRect.bottom > railRect.bottom - padding) {
+      rail.scrollTop += buttonRect.bottom - (railRect.bottom - padding);
+    }
+  }, [activeId, reportReady]);
 
   useEffect(() => {
     setSelectedId(scanId);
@@ -760,7 +813,10 @@ export default function EvidenceView({ scanId, client = defaultClient, pollInter
           </div>
         )}
 
-        <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,288px)_minmax(0,1fr)]">
+        <section
+          id="evidence-summary"
+          className="grid scroll-mt-4 items-start gap-3.5 lg:grid-cols-[minmax(0,288px)_minmax(0,1fr)]"
+        >
           <RiskCard report={report} />
           <div className="flex min-w-0 flex-col gap-3.5">
             <StatsCard report={report} />
@@ -768,11 +824,47 @@ export default function EvidenceView({ scanId, client = defaultClient, pollInter
               <MetaCard job={displayJob} generatedAt={report.generatedAt} />
             )}
           </div>
-        </div>
+        </section>
 
         {displayJob !== null && <JobNotices job={displayJob} />}
 
-        <Panel>
+        <ModuleStatusPanel client={client} scanId={activeScanId} />
+
+        <InvestigationDashboard
+          client={client}
+          scanId={activeScanId}
+          job={report.job}
+          findingsCount={report.findings.length}
+        />
+
+        <ScanHistoryPanel client={client} />
+
+        <AiInterpretationPanel client={client} scanId={activeScanId} />
+
+        <InvestigationReportPanel client={client} scanId={activeScanId} />
+
+        <HistoryChangesPanel client={client} scanId={activeScanId} />
+
+        <EmulatorEvidence
+          client={client}
+          scanId={activeScanId}
+          processCount={displayJob?.processCount ?? report.job.processCount}
+          partial={
+            running ||
+            (displayJob !== null &&
+              (displayJob.status === "COMPLETED_WITH_WARNINGS" ||
+                displayJob.warnings.length > 0 ||
+                displayJob.limitations.length > 0))
+          }
+        />
+
+        <StartupPersistencePanel client={client} scanId={activeScanId} />
+
+        <SecurityPosturePanel client={client} scanId={activeScanId} />
+
+        <IntegrityOverview client={client} scanId={activeScanId} />
+
+        <Panel id="evidence-findings" className="p-4 sm:p-5">
           <PanelHeading
             aside={
               <span className="font-mono text-[10px] tabular-nums text-white/45">
@@ -785,7 +877,7 @@ export default function EvidenceView({ scanId, client = defaultClient, pollInter
           <FindingsList client={client} scanId={activeScanId} />
         </Panel>
 
-        <Panel>
+        <Panel id="evidence-inventory" className="p-4 sm:p-5">
           <PanelHeading
             aside={
               <span className="font-mono text-[10px] tabular-nums text-white/45">
@@ -823,7 +915,7 @@ export default function EvidenceView({ scanId, client = defaultClient, pollInter
           {CONSOLE.back}
         </a>
         <div className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-3 md:flex">
-          <span className="grid size-8 place-items-center rounded-xl border border-cyan-300/25 bg-cyan-400/5 backdrop-blur">
+          <span className="grid size-8 place-items-center rounded-xl border border-cyan-300/25 bg-cyan-400/5">
             <Monogram className="size-4.5" />
           </span>
           <span className="text-sm font-semibold tracking-[0.35em]">
@@ -832,7 +924,7 @@ export default function EvidenceView({ scanId, client = defaultClient, pollInter
         </div>
         <a
           href="#console"
-          className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] py-1.5 pr-3 pl-3 font-mono text-[10px] uppercase tracking-[0.2em] text-white/60 backdrop-blur transition hover:border-white/25 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
+          className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] py-1.5 pr-3 pl-3 font-mono text-[10px] uppercase tracking-[0.2em] text-white/60 transition hover:border-white/25 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
         >
           {EVIDENCE.back}
           <ArrowUpRight aria-hidden className="size-3.5" />
@@ -843,10 +935,10 @@ export default function EvidenceView({ scanId, client = defaultClient, pollInter
         initial={{ opacity: 0, y: reduced ? 0 : 18 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: reduced ? 0 : 0.8, delay: reduced ? 0 : 0.1, ease: EASE }}
-        className="relative z-10 mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col px-6 pb-10 lg:px-10"
+        className="relative z-10 mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col px-6 pb-10 lg:px-10"
       >
         <div className="shrink-0 pb-4">
-          <p className="prism-text font-mono text-[10px] font-semibold uppercase tracking-[0.3em]">
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.3em] text-cyan-100/60">
             {EVIDENCE.kicker}
           </p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">{EVIDENCE.title}</h1>
@@ -855,9 +947,9 @@ export default function EvidenceView({ scanId, client = defaultClient, pollInter
 
         <div
           data-testid="evidence-window"
-          className="liquid-glass relative flex min-h-[240px] w-full min-w-0 flex-1 flex-col overflow-hidden rounded-[22px]"
+          className="reading-surface relative flex min-h-[240px] w-full min-w-0 flex-1 flex-col overflow-hidden rounded-[22px]"
         >
-          <header className="glass-toolbar relative z-20 flex shrink-0 flex-col gap-3 px-4 py-3.5 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
+          <header className="reading-toolbar relative z-20 flex shrink-0 flex-col gap-3 px-4 py-3.5 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex min-w-0 flex-1 items-center gap-x-3">
               <div className="flex shrink-0 items-center gap-2">
                 <span className="grid size-7 place-items-center rounded-lg border border-cyan-300/25 bg-cyan-400/[0.07]">
@@ -868,21 +960,21 @@ export default function EvidenceView({ scanId, client = defaultClient, pollInter
                 </p>
               </div>
               <div className="min-w-0">
-              <ScanDropdown
-                scans={history}
-                selectedScanId={activeScanId}
-                onSelect={selectScan}
-                loading={historyLoading}
-                error={historyError}
-                onRetry={retryHistory}
-                label={EVIDENCE.pickerLabel}
-                placeholder={EVIDENCE.pickerPlaceholder}
-                emptyLabel={EVIDENCE.pickerEmpty}
-                loadingLabel={EVIDENCE.pickerLoading}
-                errorLabel={EVIDENCE.pickerUnavailable}
-                refreshLabel={CONSOLE.refresh}
-                testId="evidence-scan-picker"
-              />
+                <ScanDropdown
+                  scans={history}
+                  selectedScanId={activeScanId}
+                  onSelect={selectScan}
+                  loading={historyLoading}
+                  error={historyError}
+                  onRetry={retryHistory}
+                  label={EVIDENCE.pickerLabel}
+                  placeholder={EVIDENCE.pickerPlaceholder}
+                  emptyLabel={EVIDENCE.pickerEmpty}
+                  loadingLabel={EVIDENCE.pickerLoading}
+                  errorLabel={EVIDENCE.pickerUnavailable}
+                  refreshLabel={CONSOLE.refresh}
+                  testId="evidence-scan-picker"
+                />
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2.5">
@@ -890,11 +982,52 @@ export default function EvidenceView({ scanId, client = defaultClient, pollInter
             </div>
           </header>
 
-          <div className="no-scrollbar relative z-10 min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5">
-            {content}
+          <div className="relative z-10 flex min-h-0 flex-1">
+            {reportReady && (
+              <aside ref={railRef} className="no-scrollbar hidden w-44 shrink-0 overflow-y-auto border-r border-white/[0.06] lg:block">
+                <nav aria-label={EVIDENCE.reportIndexLabel} className="flex flex-col gap-0.5 px-3 py-4">
+                  <p className="px-3 pb-2.5 font-mono text-[9px] uppercase tracking-[0.22em] text-white/30">
+                    {EVIDENCE.reportIndexLabel}
+                  </p>
+                  {EVIDENCE.reportIndex.map((entry, index) => {
+                    const active = activeId === entry.id;
+                    return (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        onClick={() => scrollToSection(entry.id)}
+                        aria-current={active ? "location" : undefined}
+                        className={`group flex items-center gap-2 rounded-lg px-3 py-1 text-left text-[11px] transition ${
+                          active
+                            ? "bg-white/[0.07] font-medium text-white"
+                            : "text-white/45 hover:bg-white/[0.035] hover:text-white/80"
+                        }`}
+                      >
+                        <span
+                          aria-hidden
+                          className={`h-3.5 w-px shrink-0 rounded-full transition ${
+                            active ? "bg-cyan-300" : "bg-white/10 group-hover:bg-white/25"
+                          }`}
+                        />
+                        <span className="truncate">
+                          {String(index + 1).padStart(2, "0")} · {entry.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </nav>
+              </aside>
+            )}
+
+            <div
+              ref={scrollRef}
+              className="no-scrollbar relative z-10 min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5"
+            >
+              {content}
+            </div>
           </div>
 
-          <footer className="glass-footer relative z-20 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-white/[0.07] px-4 py-3 sm:px-5">
+          <footer className="reading-footer relative z-20 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-5">
             <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-white/45">
               {CONSOLE.scanIdLabel}:{" "}
               <span className="normal-case text-white/70" title={activeScanId ?? undefined}>

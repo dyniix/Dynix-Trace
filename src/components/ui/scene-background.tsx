@@ -1,6 +1,7 @@
 import { createContext } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { MeshGradient } from "@paper-design/shaders-react";
+import { useWindowActive } from "@/lib/use-window-active";
 
 /**
  * Always-mounted app background: the hero's mesh gradient field, atmosphere
@@ -28,25 +29,37 @@ const SPARKS = [
 
 export function SceneBackground({ boost }: { boost: boolean }) {
   const reduced = useReducedMotion() ?? false;
+  const windowActive = useWindowActive();
+  // Ambient motion (WebGL shaders + JS particles) pauses whenever the window
+  // loses focus or visibility, and stays completely static for reduced motion.
+  const animate = windowActive && !reduced;
 
   return (
-    <div aria-hidden className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-black">
+    <div
+      aria-hidden
+      data-scene-active={animate ? "true" : "false"}
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-black"
+    >
       <MeshGradient
         className="absolute inset-0 size-full"
         colors={["#000000", "#06b6d4", "#0891b2", "#164e63", "#f97316"]}
-        speed={reduced ? 0 : boost ? 0.45 : 0.3}
+        speed={animate ? (boost ? 0.45 : 0.3) : 0}
+        minPixelRatio={1}
+        maxPixelCount={1920 * 1080}
       />
       <MeshGradient
         className="absolute inset-0 size-full opacity-60"
         colors={["#000000", "#ffffff", "#06b6d4", "#f97316"]}
-        speed={reduced ? 0 : boost ? 0.3 : 0.2}
+        speed={animate ? (boost ? 0.3 : 0.2) : 0}
+        minPixelRatio={1}
+        maxPixelCount={1280 * 720}
       />
 
       <div className="vignette" />
       <div className="scanlines" />
       <div className="grain" />
 
-      {!reduced && (
+      {animate && (
         <div className="absolute inset-0 overflow-hidden">
           {SPARKS.map((spark, i) => (
             <motion.span

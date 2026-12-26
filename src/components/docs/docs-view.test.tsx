@@ -12,13 +12,13 @@ describe("DocsView", () => {
     expect(screen.getByText("README · workflow")).toBeTruthy();
   });
 
-  it("walks through all six workflow stages", () => {
+  it("walks through all seven workflow stages", () => {
     render(<DocsView />);
 
-    for (const title of ["Start", "Collect", "Normalize", "Inspect", "Rules", "Report"]) {
+    for (const title of ["Start", "Discover", "Collect", "Normalize", "Inspect", "Rules", "Report"]) {
       expect(screen.getByText(title)).toBeTruthy();
     }
-    expect(screen.getByText("06")).toBeTruthy();
+    expect(screen.getByText("07")).toBeTruthy();
   });
 
   it("documents the deterministic rules and risk bands", () => {
@@ -39,7 +39,9 @@ describe("DocsView", () => {
   it("keeps the honest limits visible", () => {
     render(<DocsView />);
 
-    expect(screen.getByText("Running processes only — this is not a full-machine scan.")).toBeTruthy();
+    expect(
+      screen.getByText("Running processes plus read-only emulator discovery — this is not a full-machine scan."),
+    ).toBeTruthy();
     expect(screen.getByText("The score is a heuristic, not a verdict.")).toBeTruthy();
     expect(
       screen.getByText("The backend is local and loopback-only — scan data never leaves this machine."),
@@ -50,6 +52,7 @@ describe("DocsView", () => {
     render(<DocsView />);
 
     expect(screen.getByText("/api/scanner/scans/:id/events")).toBeTruthy();
+    expect(screen.getByText("/api/scanner/scans/:id/emulators")).toBeTruthy();
     expect(screen.getByText("/api/scanner/scans/:id/report")).toBeTruthy();
   });
 });

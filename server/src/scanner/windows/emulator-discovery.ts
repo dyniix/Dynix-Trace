@@ -1,0 +1,253 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import type { EmulatorFamily } from "../contracts.ts";
+import type {
+  CollectionContext,
+  EmulatorDiscoveryCollector,
+  RawEmulatorDiscovery,
+  RawEmulatorObservation,
+  RawEmulatorSourceStatus,
+} from "../ports.ts";
+import { WINDOWS_SCANNER_VERSION } from "./collector.ts";
+import { createRegistryReader, type RegistryReader } from "./registry.ts";
+
+export const EMULATOR_DISCOVERY_VERSION = WINDOWS_SCANNER_VERSION;
+
+/** Marker executable shipped by both supported BlueStacks-family products. */
+const PRODUCT_MARKER_FILE = "HD-Player.exe";
+
+const MSI_APP_PLAYER_PATTERN = /msi\s+app\s+player/i;
+const MSI_PRODUCT_KEY_PATTERN = /msi[\s_-]?(?:app[\s_-]?player|5)/i;
+const BLUESTACKS_5_NAME_PATTERNS = [
+  /^bluestacks\s+5(?:\s|$|[.,(_-])/i,
+  /bluestacks\s+app\s+player\s+5/i,
+];
+const BLUESTACKS_4_NAME_PATTERNS = [
+  /^bluestacks\s+4(?:\s|$|[.,(_-])/i,
+  /bluestacks\s+app\s+player\s+4/i,
+];
+const BLUESTACKS_5_KEY_PATTERN = /^bluestacks[\s_-]?nxt$/i;
+const BLUESTACKS_4_KEY_PATTERN = /^bluestacks(?:[\s_-]?4)?$/i;
+
+/**
+ * Maps an uninstall entry to a supported emulator family. Product identity
+ * is decided by the vendor's product name and uninstall key name, never by
+ * inferred shared components: publisher metadata is not a discriminator
+ * because BlueStacks-family products can share a publisher, and display
+ * names are frequently tampered with (this machine's real entry is named
+ * just "BlueStacks"). MSI App Player is matched before BlueStacks so a
+ * BlueStacks-based entry can never be mislabeled as MSI; an entry whose
+ * display name and key disagree about the family is left unclassified
+ * instead of guessed. BlueStacks 5 and 4 are distinguished by the version
+ * in the product name and the vendor install key (`BlueStacks_nxt` is 5,
+ * `BlueStacks`/`BlueStacks4` is 4).
+ */
+export function classifyUninstallProduct(
+  displayName: string,
+  keyName: string,
+): EmulatorFamily | null {
+  const name = displayName.trim();
+  const key = keyName.trim();
+  const msiName = MSI_APP_PLAYER_PATTERN.test(name);
+  const msiKey = MSI_PRODUCT_KEY_PATTERN.test(key);
+  const bs5Name = BLUESTACKS_5_NAME_PATTERNS.some((pattern) => pattern.test(name));
+  const bs4Name = BLUESTACKS_4_NAME_PATTERNS.some((pattern) => pattern.test(name));
+  const bs5Key = BLUESTACKS_5_KEY_PATTERN.test(key);
+  const bs4Key = BLUESTACKS_4_KEY_PATTERN.test(key);
+  const blueStacksName = /bluestacks/i.test(name);
+
+  if (msiName) {
+    // "MSI App Player" under a BlueStacks key is conflicting evidence.
+    return bs5Key || bs4Key ? null : "msi-app-player";
+  }
+  if (/msi/i.test(name)) {
+    return null;
+  }
+  if (bs5Name) {
+    return msiKey || bs4Key ? null : "bluestacks-5";
+  }
+  if (bs4Name) {
+    return msiKey || bs5Key ? null : "bluestacks-4";
+  }
+  if (bs5Key) {
+    return msiKey ? null : "bluestacks-5";
+  }
+  if (bs4Key) {
+    return msiKey ? null : "bluestacks-4";
+  }
+  if (msiKey) {
+    return blueStacksName ? null : "msi-app-player";
+  }
+  return null;
+}
+
+export type KnownLocationCandidate = {
+  family: EmulatorFamily;
+  directory: string;
+};
+
+/**
+ * Vendor-documented default installation directories for the supported
+ * products. These are hints only: a candidate counts as an observation only
+ * when the product marker executable is present inside it, and directory
+ * evidence is always reported as inferred, never as version proof.
+ */
+export function knownLocationDirectories(
+  env: Record<string, string | undefined>,
+): KnownLocationCandidate[] {
+  const roots = [env.ProgramFiles, env["ProgramFiles(x86)"]];
+  const candidates: KnownLocationCandidate[] = [];
+  const seen = new Set<string>();
+  for (const root of roots) {
+    if (typeof root !== "string" || root.trim().length === 0) {
+      continue;
+    }
+    for (const candidate of [
+      { family: "bluestacks-5" as const, directory: join(root, "BlueStacks_nxt") },
+      { family: "bluestacks-4" as const, directory: join(root, "BlueStacks") },
+      { family: "msi-app-player" as const, directory: join(root, "BlueStacks_msi5") },
+    ]) {
+      const key = candidate.directory.toLowerCase();
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      candidates.push(candidate);
+    }
+  }
+  return candidates;
+}
+
+export type KnownLocationProbeOptions = {
+  env?: Record<string, string | undefined>;
+  fileExists?: (path: string) => boolean;
+};
+
+/**
+ * Bounded, non-recursive probe of the vendor default directories. Never
+ * scans disks or lists directory contents: it performs at most one marker
+ * existence check per known location.
+ */
+export function probeKnownInstallLocations(
+  options: KnownLocationProbeOptions = {},
+): RawEmulatorObservation[] {
+  const env = options.env ?? process.env;
+  const fileExists = options.fileExists ?? ((path: string) => existsSync(path));
+  const observations: RawEmulatorObservation[] = [];
+  for (const candidate of knownLocationDirectories(env)) {
+    if (!fileExists(join(candidate.directory, PRODUCT_MARKER_FILE))) {
+      continue;
+    }
+    observations.push({
+      family: candidate.family,
+      source: "known-install-location",
+      displayName: null,
+      observedVersion: null,
+      installPath: candidate.directory,
+      registryKey: null,
+    });
+  }
+  return observations;
+}
+
+function abortError(): Error {
+  const abort = new Error("The scan was cancelled.");
+  abort.name = "AbortError";
+  return abort;
+}
+
+export type WindowsEmulatorDiscoveryOptions = {
+  registry?: RegistryReader;
+  environment?: KnownLocationProbeOptions;
+};
+
+/**
+ * Read-only emulator discovery: structured uninstall registry metadata plus
+ * the bounded known-location probe. Never starts, stops or modifies an
+ * emulator, never executes registry-derived values, and never inspects
+ * files beyond the marker existence checks.
+ */
+export function createWindowsEmulatorDiscoveryCollector(
+  options: WindowsEmulatorDiscoveryOptions = {},
+): EmulatorDiscoveryCollector {
+  const registry = options.registry ?? createRegistryReader();
+  return {
+    provenance: "windows-native",
+    scannerVersion: EMULATOR_DISCOVERY_VERSION,
+    async discoverEmulators(context: CollectionContext): Promise<RawEmulatorDiscovery> {
+      if (context.signal?.aborted) {
+        throw abortError();
+      }
+      const registryOutcome = await registry.readUninstallEntries(context);
+      if (context.signal?.aborted) {
+        throw abortError();
+      }
+
+      const observations: RawEmulatorObservation[] = [];
+      // The vendor default directory is probed first: it is the only source
+      // that can locate an installation whose uninstall entry states no
+      // install path, which is the normal state for BlueStacks.
+      const locationHints = probeKnownInstallLocations(options.environment);
+
+      // A default directory can only be attributed to a family that has
+      // exactly one uninstall entry without an install path. With several
+      // such entries the directory cannot be attributed to one of them.
+      const unlocatedPerFamily = new Map<EmulatorFamily, number>();
+      for (const entry of registryOutcome.entries) {
+        const family = classifyUninstallProduct(entry.displayName, entry.keyName);
+        if (family === null || entry.installLocation !== null) {
+          continue;
+        }
+        unlocatedPerFamily.set(family, (unlocatedPerFamily.get(family) ?? 0) + 1);
+      }
+
+      const attributedHints = new Set<EmulatorFamily>();
+      for (const entry of registryOutcome.entries) {
+        const family = classifyUninstallProduct(entry.displayName, entry.keyName);
+        if (family === null) {
+          continue;
+        }
+        let installPath = entry.installLocation;
+        let installPathInferred = false;
+        if (installPath === null && unlocatedPerFamily.get(family) === 1) {
+          const hint = locationHints.find((candidate) => candidate.family === family);
+          if (hint !== undefined) {
+            installPath = hint.installPath ?? null;
+            installPathInferred = installPath !== null;
+            if (installPathInferred) {
+              attributedHints.add(family);
+            }
+          }
+        }
+        observations.push({
+          family,
+          source: entry.source,
+          displayName: entry.displayName,
+          observedVersion: entry.displayVersion,
+          installPath,
+          registryKey: entry.keyName,
+          installPathInferred,
+        });
+      }
+      // A default-directory marker that could not be attributed to a specific
+      // uninstall entry is still reported as a hint for a family that has no
+      // registry entry at all.
+      observations.push(
+        ...locationHints.filter(
+          (hint) => !attributedHints.has(hint.family) && !unlocatedPerFamily.has(hint.family),
+        ),
+      );
+
+      const sourceStatuses: RawEmulatorSourceStatus[] = [
+        ...registryOutcome.sourceStatuses,
+        { source: "known-install-location", available: true, detail: null },
+      ];
+
+      return {
+        observations,
+        sourceStatuses,
+        warnings: [...registryOutcome.warnings],
+      };
+    },
+  };
+}

@@ -3,6 +3,8 @@ export const BRAND_SUB = "TRACE";
 export const BRAND_LINE = "SCAN · TRACE · REVEAL";
 export const VERSION = "v1.0.0";
 
+import type { ScanGameProfile } from "@/lib/scanner-api";
+
 export const NAV_LINKS = [
   { label: "Console", href: "#console" },
   { label: "Evidence", href: "#evidence" },
@@ -41,6 +43,11 @@ export const ROTATING_TEXT =
 
 export type Game = {
   id: string;
+  /**
+   * Phase 3A — the canonical, validated game profile sent to the backend with
+   * every scan. The UI identifier is cosmetic; this is the persisted one.
+   */
+  profile: ScanGameProfile;
   name: string;
   hue: string;
   label: string;
@@ -49,9 +56,18 @@ export type Game = {
   order: number;
 };
 
+export const GAME_PROFILE_LABELS: Record<ScanGameProfile, string> = {
+  minecraft_java: "Minecraft Java",
+  call_of_duty_mobile: "Call of Duty Mobile",
+  free_fire: "Free Fire",
+  bgmi: "BGMI",
+  valorant: "Valorant",
+};
+
 export const GAMES: Game[] = [
   {
     id: "minecraft",
+    profile: "minecraft_java",
     name: "Minecraft.exe",
     hue: "#5d9c4a",
     label: "Minecraft",
@@ -60,6 +76,7 @@ export const GAMES: Game[] = [
   },
   {
     id: "cod",
+    profile: "call_of_duty_mobile",
     name: "Call of Duty.exe",
     hue: "#7b8a99",
     label: "Call of Duty",
@@ -69,6 +86,7 @@ export const GAMES: Game[] = [
   },
   {
     id: "ff",
+    profile: "free_fire",
     name: "FreeFire.exe",
     hue: "#ff6b1a",
     label: "Free Fire",
@@ -77,6 +95,7 @@ export const GAMES: Game[] = [
   },
   {
     id: "bgmi",
+    profile: "bgmi",
     name: "BGMI.exe",
     hue: "#c8a24a",
     label: "BGMI",
@@ -85,6 +104,7 @@ export const GAMES: Game[] = [
   },
   {
     id: "valorant",
+    profile: "valorant",
     name: "Valorant.exe",
     hue: "#ff4655",
     label: "Valorant",
@@ -111,7 +131,8 @@ export const CONSOLE = {
   subtitle:
     "Live trace of this machine's running processes. Steps stream from the local backend as they happen — red lines mark high-probability evidence.",
   back: "Back to home",
-  scopeNote: "Scope: running processes only — this is not a full-machine scan.",
+  scopeNote:
+    "Scope: running processes plus local emulator install evidence — this is not a full-machine scan.",
   refresh: "Refresh",
   reload: "Reload",
 
@@ -134,6 +155,11 @@ export const CONSOLE = {
     executableMetadata: "Executable metadata",
     sha256Hashing: "SHA-256 hashing",
     signatureVerification: "Signature verification",
+    emulatorDiscovery: "Emulator discovery",
+    emulatorFileIntegrity: "Emulator file integrity",
+    baselineComparison: "Baseline comparison",
+    securityPosture: "Security posture",
+    startupPersistence: "Startup & persistence",
   },
   featureAvailable: "Available",
   featureUnavailable: "Unavailable",
@@ -151,6 +177,7 @@ export const CONSOLE = {
   retry: "Retry",
 
   scanIdLabel: "Scan ID",
+  gameProfileLabel: "Profile",
   processCountLabel: "proc",
   findingsCountLabel: "findings",
   warningsLabel: "Warnings",
@@ -210,6 +237,22 @@ export const EVIDENCE = {
     "One recorded trace, fully opened: integrity risk, evidence summary, findings, and the process inventory behind them.",
   back: "Back to console",
   browserLabel: "Evidence browser",
+  reportIndexLabel: "Report index",
+  reportIndex: [
+    { id: "evidence-summary", label: "Summary" },
+    { id: "module-status", label: "Checks" },
+    { id: "investigation-dashboard", label: "Dashboard" },
+    { id: "scan-history", label: "History" },
+    { id: "ai-interpretation", label: "AI notes" },
+    { id: "investigation-report", label: "Report" },
+    { id: "historical-changes", label: "Changes" },
+    { id: "emulator-evidence", label: "Emulators" },
+    { id: "startup-persistence", label: "Startup" },
+    { id: "security-posture", label: "Security" },
+    { id: "integrity-overview", label: "Integrity" },
+    { id: "evidence-findings", label: "Signals" },
+    { id: "evidence-inventory", label: "Inventory" },
+  ],
   pickerLabel: "Recorded scan",
   pickerPlaceholder: "Select a scan…",
   pickerLoading: "Loading scans…",
@@ -233,9 +276,9 @@ export const EVIDENCE = {
   metaProcesses: "Processes",
   metaFindings: "Findings",
 
-  riskLabel: "Integrity risk",
+  riskLabel: "Integrity risk score",
   riskBasis:
-    "Heuristic score from recorded evidence — not a verdict. Findings are signals for human review.",
+    "Heuristic score out of 100 from recorded evidence — not a percentage, probability or verdict. Findings are signals for human review.",
   factorsLabel: "Score factors",
   factorOccurrences: (count: number) => `×${count}`,
   factorPoints: (points: number) => `+${points}`,
@@ -263,6 +306,410 @@ export const EVIDENCE = {
   pathUnknown: "No path",
   evidenceTruncated: "Evidence set was truncated for this report.",
 
+  emulatorLabel: "Emulator evidence",
+  emulatorLoading: "Loading emulator evidence…",
+  emulatorDiscoveryFailed: "Could not load emulator discovery.",
+  emulatorFilesFailed: "Could not load emulator file evidence.",
+  emulatorNoDiscovery:
+    "Emulator discovery did not run for this scan. No emulator conclusion can be drawn.",
+  emulatorNotDetected:
+    "No supported emulator installation was detected. Emulator-specific file checks could not be performed; this is not a clean-system result.",
+  emulatorTargets: "Target outcomes",
+  emulatorInstallations: "Installations",
+  emulatorNoInstallations: "No installation evidence was recorded.",
+  emulatorSourcesChecked: "Sources checked",
+  emulatorSourcesUnavailable: "Sources unavailable",
+  emulatorObserved: "Observed",
+  emulatorTarget: "Target",
+  emulatorAnyVersion: "any installed",
+  emulatorEvidenceSource: "Evidence source",
+  emulatorConflicts: "Conflicting observations",
+  emulatorNotInspected: "Not inspected",
+  emulatorFiles: "Emulator files",
+  emulatorNoFiles:
+    "No emulator files were inspected. Missing file evidence is not evidence of tampering.",
+  emulatorFileMore: (shown: number, total: number) => `Showing ${shown} of ${total} files.`,
+  emulatorHash: "SHA-256",
+  emulatorSignature: "Signature",
+  emulatorVersion: "File version",
+  emulatorSize: "Size",
+  emulatorModified: "Modified",
+  emulatorPath: "Path",
+  emulatorPathChecks: "Path validation",
+  emulatorExists: "Present",
+  emulatorCollected: "Collected",
+  emulatorCoverage: "Scan coverage",
+  emulatorCoverageProcess: "Process inventory",
+  emulatorCoverageDiscovery: "Emulator discovery",
+  emulatorCoverageFiles: "File inspection",
+  emulatorCoverageComplete: "Complete",
+  emulatorCoveragePartial: "Partial — review warnings",
+  emulatorCoverageNotRun: "Not performed",
+  emulatorCoverageProcesses: (count: number) => `${count} process${count === 1 ? "" : "es"}`,
+  emulatorCoverageInstallations: (count: number) =>
+    `${count} installation${count === 1 ? "" : "s"}`,
+  emulatorCoverageFilesValue: (inspected: number, hashed: number) =>
+    `${inspected} file${inspected === 1 ? "" : "s"} · ${hashed} hashed`,
+  emulatorProvenanceMocked: "Mocked test data",
+
+  integrityLabel: "Baseline integrity",
+  integrityBasis:
+    "Deterministic comparison with version-aware references. A difference is investigation evidence, not a cheating verdict.",
+  integrityLoading: "Loading baseline comparison…",
+  integrityLoadFailed: "Could not load the baseline comparison.",
+  integrityNoComparison:
+    "No baseline comparison was recorded for this scan. File hashes and signatures remain informational only.",
+  integrityNoVerified:
+    "No independently verified baseline covers this scan. This cannot establish whether a file differs from a known-good reference.",
+  integrityUnavailable:
+    "The configured baseline could not be validated, so no trusted comparison was performed.",
+  integrityCoverage: (files: number) =>
+    `${files} file${files === 1 ? "" : "s"} assessed against the reference set`,
+  integrityStatuses: {
+    VERIFIED_AVAILABLE: "Verified reference available",
+    NO_VERIFIED_BASELINE_AVAILABLE: "No verified reference",
+    UNAVAILABLE: "Reference unavailable",
+  },
+  integrityMatches: "Verified matches",
+  integrityMismatches: "Mismatches",
+  integrityUpdates: "Possible updates",
+  integrityUnverified: "Unverified files",
+  integrityAnomalies: "Signature anomalies",
+  integrityMissing: "Missing expected",
+  integrityConflicts: "Conflicts",
+  integrityInconclusive: "Inconclusive",
+  integrityWarnings: "Collection warnings",
+  integrityBaselineMeta: "Baseline provenance",
+  integrityEntries: (verified: number, total: number) =>
+    `${verified} verified · ${total} total entries`,
+  integrityDetails: "Evidence & caveats",
+  integrityObserved: "Observed",
+  integrityReference: "Reference",
+  integrityNextStep: "Next step",
+  integrityAlternatives: "Alternative explanations",
+  integrityReferences: "Evidence references",
+  integrityClassification: "Classification",
+  integrityConfidence: "Confidence",
+  integrityUpdatePossible: "A newer file version suggests an update is possible.",
+  integrityMore: (shown: number, total: number) => `Showing ${shown} of ${total} assessments.`,
+
+  securityLabel: "Security posture",
+  securityBasis:
+    "Read-only Defender and Windows Security Center observations. A missing, denied or unavailable query is not proof that protection is disabled.",
+  securityLoading: "Loading security posture…",
+  securityLoadFailed: "Could not load the security posture.",
+  securityNoInspection:
+    "Security posture was not inspected for this scan. No protection-state conclusion can be drawn.",
+  securityStatuses: {
+    COMPLETED: "Inspected",
+    PARTIAL: "Partially inspected",
+    UNAVAILABLE: "Unavailable",
+    FAILED: "Inspection failed",
+    CANCELLED: "Cancelled",
+  },
+  securitySourceLabels: {
+    "defender-status": "Defender status",
+    "defender-preferences": "Defender exclusions",
+    "security-center": "Security Center products",
+  },
+  securitySourceStatuses: {
+    AVAILABLE: "Available",
+    UNAVAILABLE: "Unavailable",
+    ACCESS_DENIED: "Access denied",
+    NOT_SUPPORTED: "Not supported",
+    FAILED: "Query failed",
+  },
+  securitySources: "Providers",
+  securityProtection: "Protection observations",
+  securityExclusions: "Defender exclusions",
+  securityNoExclusions: "No path, process or extension exclusions were returned by the provider.",
+  securityExclusionCount: (count: number) =>
+    `${count} exclusion${count === 1 ? "" : "s"} observed`,
+  securityNoObservations:
+    "The provider returned no usable observation. This is not evidence that Defender is disabled.",
+  securityObservedAt: "Collected",
+  securityProvenance: "Source",
+  securityMocked: "Mocked test data",
+  securityLimitations: "Limits & caveats",
+  securityWarnings: "Collection warnings",
+  securityUnavailableValue: "Not available",
+  securityValueTrue: "Enabled",
+  securityValueFalse: "Not enabled",
+  securityNoConclusion:
+    "Security state can be configured, overridden by policy or reported differently by another antivirus product. This panel is context, not a verdict.",
+  securityMore: (shown: number, total: number) => `Showing ${shown} of ${total} observations.`,
+
+  startupLabel: "Startup & persistence",
+  startupBasis:
+    "Read-only Run/RunOnce, Startup-folder and bounded Task Scheduler metadata. Existing at startup is not evidence of cheating; collected commands are never executed.",
+  startupLoading: "Loading startup evidence…",
+  startupLoadFailed: "Could not load startup evidence.",
+  startupNoInspection:
+    "Startup evidence was not inspected for this scan. No persistence conclusion can be drawn.",
+  startupStatuses: {
+    COMPLETED: "Inspected",
+    PARTIAL: "Partially inspected",
+    UNAVAILABLE: "Unavailable",
+    FAILED: "Inspection failed",
+    CANCELLED: "Cancelled",
+  },
+  startupSourceLabels: {
+    "registry-hkcu-run": "HKCU Run",
+    "registry-hkcu-runonce": "HKCU RunOnce",
+    "registry-hklm-run": "HKLM Run",
+    "registry-hklm-runonce": "HKLM RunOnce",
+    "registry-hklm-wow64-run": "HKLM 32-bit Run",
+    "registry-hklm-wow64-runonce": "HKLM 32-bit RunOnce",
+    "startup-folder-user": "User Startup folder",
+    "startup-folder-common": "Common Startup folder",
+    "scheduled-tasks": "Scheduled tasks",
+  },
+  startupSourceStatuses: {
+    AVAILABLE: "Available",
+    UNAVAILABLE: "Unavailable",
+    ACCESS_DENIED: "Access denied",
+    NOT_SUPPORTED: "Not supported",
+    NOT_CHECKED: "Not checked",
+    FAILED: "Query failed",
+  },
+  startupSources: "Sources",
+  startupEntries: "Collected entries",
+  startupNoEntries:
+    "The inspected sources returned no entries. This does not cover persistence mechanisms outside the listed sources.",
+  startupEntryCount: (count: number) => `${count} entr${count === 1 ? "y" : "ies"} collected`,
+  startupCollectionStatuses: {
+    COLLECTED: "Collected",
+    PARTIAL: "Partial",
+    UNREADABLE: "Unreadable",
+    BROKEN: "Broken shortcut",
+    CANCELLED: "Cancelled",
+  },
+  startupParseStatuses: {
+    PARSED: "Parsed",
+    UNRESOLVED: "Command unresolved",
+    UNSAFE: "Unsafe path",
+    NOT_APPLICABLE: "Not applicable",
+  },
+  startupTargetNotFollowed: "Target outside inspected scope; not followed.",
+  startupTaskEnabled: "Enabled",
+  startupTaskDisabled: "Disabled",
+  startupWarnings: "Collection warnings",
+  startupLimitations: "Limits & caveats",
+  startupObservedAt: "Collected",
+  startupProvenance: "Source",
+  startupMocked: "Mocked test data",
+  startupNoConclusion:
+    "This is configuration evidence, not a cheating verdict. Only the listed bounded sources were inspected.",
+  startupMore: (shown: number, total: number) => `Showing ${shown} of ${total} entries.`,
+
+  historyLabel: "Historical changes",
+  historyBasis:
+    "Deterministic comparison of completed local scans. A change is an observation, not a verdict: updates, reinstallations and administrative changes can look the same.",
+  historyLoading: "Loading historical comparison...",
+  historyLoadFailed: "Could not load historical comparison.",
+  historyNoComparison:
+    "No historical comparison is stored for this scan. This can happen for scans created before history tracking or when the comparison could not be recorded.",
+  historyNoHistoryTitle: "No previous completed scan",
+  historyNoHistoryBody:
+    "Historical comparison becomes available after a second compatible scan completes. Existing evidence is not treated as newly suspicious.",
+  historyIncompatibleTitle: "Comparison unavailable",
+  historyIncompatibleBody:
+    "The previous scan cannot be compared safely because its platform, collector scope or scanner version is incompatible.",
+  historyNoChangesTitle: "No differences observed",
+  historyNoChangesBody:
+    "The compared evidence was compatible and no differences were recorded. This covers only the evidence types shown below.",
+  historyIncompleteNoChangesTitle: "No comparable changes",
+  historyIncompleteNoChangesBody:
+    "No differences were recorded, but the comparison was not complete. This is not a clean no-change result.",
+  historyStatuses: {
+    NO_HISTORY: "No history",
+    COMPLETE: "Complete",
+    PARTIAL: "Partial",
+    INCOMPLETE: "Incomplete",
+    INCOMPATIBLE: "Incompatible",
+  },
+  historyDomainLabels: {
+    "emulator-installations": "Emulator installations",
+    "emulator-files": "Emulator files",
+    "startup-entries": "Startup entries",
+    "security-observations": "Security observations",
+  },
+  historyDomainStatuses: {
+    COMPLETE: "Compared",
+    PARTIAL: "Partial",
+    NOT_COLLECTED: "Not collected",
+    INCOMPLETE: "Incomplete",
+    INCOMPATIBLE: "Incompatible",
+    AMBIGUOUS: "Ambiguous",
+  },
+  historyCategories: {
+    FIRST_OBSERVATION: "First observation",
+    FILE_HASH_CHANGED: "File hash changed",
+    FILE_METADATA_CHANGED: "File metadata changed",
+    SIGNATURE_STATUS_CHANGED: "Signature status changed",
+    EMULATOR_VERSION_CHANGED: "Emulator version changed",
+    INSTALLATION_APPEARED: "Installation appeared",
+    INSTALLATION_DISAPPEARED: "Installation disappeared",
+    STARTUP_ENTRY_ADDED: "Startup entry added",
+    STARTUP_ENTRY_REMOVED: "Startup entry removed",
+    STARTUP_ENTRY_CHANGED: "Startup entry changed",
+    SECURITY_CONFIGURATION_CHANGED: "Security configuration changed",
+    OBSERVATION_RECOVERED: "Observation recovered",
+    OBSERVATION_UNAVAILABLE: "Observation unavailable",
+    INSUFFICIENT_HISTORY: "Insufficient history",
+    AMBIGUOUS_MATCH: "Ambiguous match",
+    COLLECTION_SCOPE_CHANGED: "Collection scope changed",
+  },
+  historyPreviousScan: "Previous scan",
+  historyComparedAt: "Compared",
+  historyPreviousCompletedAt: "Previous scan completed",
+  historyChangeCount: (count: number) => `${count} recorded change${count === 1 ? "" : "s"}`,
+  historyShowing: (shown: number, total: number) => `Showing ${shown} of ${total} changes.`,
+  historyPreviousValue: "Before",
+  historyCurrentValue: "Now",
+  historyNoValue: "Not observed",
+  historyDetails: "Alternatives & caveats",
+  historyAlternatives: "Possible explanations",
+  historyLimitations: "Limits & caveats",
+  historyEvidenceReferences: "Evidence references",
+  historyRelatedEvidence: "Open related evidence",
+  historyLoadMore: "Load more changes",
+  historyTruncated:
+    "The comparison reached its storage bound. Additional changes are not listed.",
+  historyFirstScanNoFindings:
+    "A first observation does not create a finding. Findings remain limited to deterministic evidence rules.",
+
+  moduleLabel: "Module status",
+  moduleBasis:
+    "Every scan module reports its own outcome. A skipped, unavailable or failed check is never shown as a successful one.",
+  moduleNames: {
+    "process-inventory": "Process inventory",
+    "emulator-discovery": "Emulator discovery",
+    "emulator-file-integrity": "Emulator file integrity",
+    "baseline-comparison": "Baseline comparison",
+    "security-posture": "Security posture",
+    "startup-persistence": "Startup & persistence",
+    "historical-comparison": "Historical comparison",
+  },
+  moduleStatuses: {
+    PENDING: "Pending",
+    RUNNING: "Running",
+    COMPLETED: "Completed",
+    PARTIAL: "Partial",
+    SKIPPED: "Skipped",
+    UNAVAILABLE: "Unavailable",
+    FAILED: "Failed",
+    CANCELLED: "Cancelled",
+  },
+  moduleUnavailableLabel: "Unavailable checks",
+  moduleUnavailableEmpty:
+    "Every module of this scan completed or was explicitly skipped with a reason.",
+  moduleObserved: "observed",
+  moduleChecked: "checked",
+  moduleDuration: "duration",
+  moduleLoading: "Loading module status...",
+  moduleLoadFailed: "Could not load module status.",
+  moduleRetry: "Retry",
+  moduleReason: "Reason",
+  moduleLimitations: "Limits & caveats",
+  moduleWarnings: "Warnings",
+  moduleNoRecords: "No module status was recorded for this scan.",
+
+  metaGameProfile: "Game profile",
+  metaGameProfileUnknown: "Unknown (pre-profile scan)",
+
+  aiInterpretationLabel: "AI interpretation",
+  aiInterpretationBasis:
+    "Advisory analysis produced from the persisted scanner evidence of this scan. It can explain and correlate evidence; it never changes a deterministic finding and is never a verified scanner result.",
+  aiAnalysisLoading: "Loading AI analysis...",
+  aiAnalysisLoadFailed: "Could not load the AI analysis.",
+  aiAnalysisFailed: "The AI analysis did not complete.",
+  aiAnalysisEmpty:
+    "No AI analysis has been requested for this scan yet. An analysis is advisory and never changes the deterministic findings.",
+  aiAnalysisRun: "Run AI analysis",
+  aiAnalysisRunning: "Analysing...",
+  aiAnalysisExplanations: "Possible explanations",
+  aiAnalysisAlternatives: "Alternative legitimate explanations",
+  aiAnalysisUncertainties: "Uncertainties and missing information",
+  aiAnalysisCoverage: "Coverage limitations",
+  aiAnalysisNextSteps: "Recommended next checks (read-only)",
+  aiAnalysisDisagreement: "Flagged for review — AI did not confirm this finding",
+  aiAnalysisGeneralAdvice: "General advice, not an evidence-specific claim",
+  aiAnalysisPrompt: "prompt",
+  aiAnalysisAdvisory: "Advisory only",
+  aiFalsePositives: "Potential false positives to consider",
+  aiCoverageLimits: "Coverage limitations",
+  aiNotInspected:
+    "Game-specific capabilities that are not implemented or were not inspected are reported as NOT_INSPECTED — not as a clean result.",
+
+  reportLabel: "Investigation report",
+  reportLoading: "Building the investigation report...",
+  reportLoadFailed: "Could not build the investigation report.",
+  reportExportFailed: "The report could not be exported.",
+  reportExportJson: "Export JSON",
+  reportExportMarkdown: "Export Markdown",
+  reportId: "Report id",
+  reportSchema: "Report schema",
+  reportSectionCoverage: "Scan coverage",
+  reportSectionFindings: "Deterministic findings",
+  reportSectionIntegrity: "Integrity analysis",
+  reportSectionHistory: "Historical changes",
+  reportSectionAi: "AI interpretations (advisory)",
+  reportSectionQuestions: "Unresolved questions",
+  reportSectionMethodology: "Methodology and limitations",
+  reportSectionFinal: "Final summary",
+  reportUnavailableSources: "Sources that could not be inspected",
+  reportNoFindingsNote:
+    "No deterministic finding was recorded. This is not proof that the system is clean.",
+  reportNoAi: "No AI analysis is available for this scan.",
+  reportPreviousScan: "Previous scan:",
+  reportUnresolved: "Unresolved",
+  reportMethods: "Collection methods used",
+  reportUnsupported: "Unsupported checks",
+  reportSelectionLimits: "Evidence-selection limitations",
+  reportEstablished: "What is established",
+  reportUncertain: "What remains uncertain",
+  reportNext: "What to investigate next",
+
+  dashboardLabel: "Investigation dashboard",
+  dashboardLoading: "Loading the investigation dashboard...",
+  dashboardLoadFailed: "Could not load the investigation dashboard.",
+  dashboardRefresh: "Refresh",
+  dashboardLatestStatus: "Latest status",
+  dashboardProfile: "Game profile",
+  dashboardUnknownProfile: "Unknown",
+  dashboardDuration: "Duration",
+  dashboardCoverage: "Coverage",
+  dashboardIncomplete: "Incomplete checks",
+  dashboardFindings: "Findings",
+  dashboardCoverageDetail: "Evidence coverage",
+  dashboardBaseline: "Baseline comparison",
+  dashboardRecent: "Recent scans",
+  coverageEmpty: "No coverage was recorded for this scan.",
+  coverageRequired: "required",
+  coverageRecords: "records",
+  baselineEmpty: "No baseline has been accepted for comparison yet.",
+  baselineId: "Baseline:",
+  baselineCompatible: "compatible",
+  baselineIncompatible: "not comparable",
+  baselineAdded: "Added",
+  baselineModified: "Modified",
+  baselineUnchanged: "Unchanged",
+  baselineUnobservable: "Not comparable",
+  findingsExplorerLabel: "Findings explorer",
+  findingsExplorerEmpty: "No findings were recorded for this scan.",
+  findingsExplorerConfidence: "Confidence",
+  findingsExplorerClassification: "Classification",
+  findingsExplorerEvidence: "Evidence",
+  historyPanelLabel: "Scan history",
+  historyEmpty: "No scans match the current filters.",
+  historyProfileFilter: "Profile",
+  historyStatusFilter: "Status",
+  historyAllProfiles: "All profiles",
+  historyAllStatuses: "All statuses",
+  historySearch: "Search scan id",
+  historySearchButton: "Search",
+
   exportJson: "Download JSON",
   exportCopy: "Copy JSON",
   copied: "Copied",
@@ -277,6 +724,16 @@ export const DOCS = {
   back: "Back to home",
   openConsole: "Open console",
   readmeLabel: "README · workflow",
+  contentsLabel: "Contents",
+  contents: [
+    { id: "docs-overview", label: "Intro" },
+    { id: "docs-flow", label: "Pipeline" },
+    { id: "docs-rules", label: "Detection" },
+    { id: "docs-bands", label: "Bands" },
+    { id: "docs-stack", label: "Runtime" },
+    { id: "docs-api", label: "Endpoints" },
+    { id: "docs-limits", label: "Limits" },
+  ],
 
   overviewLabel: "Overview",
   overview: [
@@ -285,11 +742,15 @@ export const DOCS = {
   ],
 
   flowLabel: "Scan workflow",
-  flowNote: "Six stages, one pipeline",
+  flowNote: "Seven stages, one pipeline",
   flow: [
     {
       title: "Start",
       body: "The console requests a scan from the local backend. The request is strictly empty — no commands, no paths, nothing to inject.",
+    },
+    {
+      title: "Discover",
+      body: "Read-only emulator discovery checks uninstall registry metadata and vendor default directories. BlueStacks 5, BlueStacks 4 and MSI App Player installations are listed as OBSERVED or INFERRED; a product or version is only claimed when the local evidence supports it.",
     },
     {
       title: "Collect",
@@ -301,11 +762,11 @@ export const DOCS = {
     },
     {
       title: "Inspect",
-      body: "Every unique executable is hashed once (SHA-256) and checked against Windows Authenticode signatures.",
+      body: "Every unique executable is hashed once (SHA-256) and checked against Windows Authenticode signatures. Discovered emulator files get the same read-only treatment, then a deterministic baseline step compares only family, version and path-compatible references.",
     },
     {
       title: "Rules",
-      body: "Three deterministic rules review the evidence and raise findings — each one carries its evidence references.",
+      body: "Three deterministic risk rules review process evidence, while separate integrity rules report matches, mismatches, missing files, signature anomalies and conflicts. Every finding carries its evidence references and caveats.",
     },
     {
       title: "Report",
@@ -352,12 +813,20 @@ export const DOCS = {
   apiLabel: "Local API",
   api: [
     { method: "GET", path: "/api/scanner/scans/:id/events", note: "Console feed, cursor-based" },
+    { method: "GET", path: "/api/scanner/scans/:id/emulators", note: "Emulator discovery + installations" },
+    { method: "GET", path: "/api/scanner/scans/:id/integrity", note: "Baseline comparison + provenance" },
+    { method: "GET", path: "/api/scanner/scans/:id/security", note: "Defender status + exclusions" },
     { method: "GET", path: "/api/scanner/scans/:id/report", note: "Risk, findings, statistics" },
   ],
 
   limitsLabel: "Honest limits",
   limits: [
-    "Running processes only — this is not a full-machine scan.",
+    "Running processes plus read-only emulator discovery — this is not a full-machine scan.",
+    "An installed emulator is an observation, never a finding by itself.",
+    "No verified vendor baseline is bundled. Without one, a hash cannot establish whether a file matches a known-good reference.",
+    "Imported baselines stay unverified and can never escalate their own trust.",
+    "Defender status and exclusions are read-only observations. Access-denied or unavailable queries are never treated as disabled protection.",
+    "An exclusion alone is not evidence of cheating or malicious intent; excluded content is never opened.",
     "Paths, hashes and signatures describe the system at scan time.",
     "Unsigned or temp execution is not proof of cheating — findings are signals for human review.",
     "The score is a heuristic, not a verdict.",

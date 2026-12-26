@@ -1,0 +1,115 @@
+# Phase 6A–6E — Real authentication
+
+Status: **implemented and tested against fakes; live provider/email flows not
+executed** (no credentials in this environment).
+
+Email verification was **removed by product decision**: DYNIX TRACE is a local
+desktop-style app with no cloud mail service, so a password account is usable
+immediately after registration. Password reset remains email-token based.
+
+## Scope delivered
+
+| Part | Deliverable |
+|---|---|
+| 6A | Auth schema, token/password primitives, session store |
+| 6B | Email + password registration, login, reset (no verification gate) |
+| 6C | Google OAuth 2.0 / OIDC (PKCE S256, nonce, JWKS ID-token check) |
+| 6D | GitHub OAuth 2.0 (verified primary email required) |
+| 6E | Frontend wiring: sign-up + sign-in on the existing Phase 5 screen, OAuth notices, reset deep link, sign-out |
+
+## Architecture
+
+```
+browser ── HttpOnly cookie ──▶ Fastify (127.0.0.1:3001)
+                                ├─ routes/auth.ts   (Zod-validated endpoints)
+                                ├─ auth/service.ts  (transactions, linking rules)
+                                ├─ auth/google.ts   (jose JWKS + PKCE)
+                                ├─ auth/github.ts   (token + /user/emails)
+                                ├─ auth/email.ts    (none | file outbox)
+                                └─ SQLite .data/dynix-trace.sqlite
+```
+
+- No token is ever stored in `localStorage` / `sessionStorage`; the browser
+  only holds the opaque `dynix_session` cookie.
+- Session rows keep `SHA-256(token)` only. A new token is issued on every
+  successful auth (fixation defense).
+- OAuth `state` is stored hashed server-side **and** echoed in a short-lived
+  `dynix_oauth_state` cookie, so a state from another browser cannot be
+  replayed. Rows are single-use and expire after 10 minutes.
+- Google: authorization code + PKCE verifier + nonce; the ID token is verified
+  with `createRemoteJWKSet` / `jwtVerify` (issuer, audience, `email_verified`).
+- GitHub: numeric account id is the subject; the email must come from
+  `/user/emails` with `verified: true`.
+- An OAuth identity is never merged into an existing local account by email;
+  the client receives `ACCOUNT_LINK_REQUIRED` (409) with no session.
+
+## Endpoints
+
+| Method | Path | Response |
+|---|---|---|
+| POST | `/api/auth/register` | `201 { user }` (account is usable immediately) |
+| POST | `/api/auth/login` | `200 { user }` + cookie |
+| POST | `/api/auth/logout` | `200 { ok }` |
+| GET | `/api/auth/me` | `200 { user }` / `401` |
+| GET | `/api/auth/providers` | configured flags (no secrets) |
+| POST | `/api/auth/password/forgot` | `200 { ok }` |
+| POST | `/api/auth/password/reset` | `200 { ok }` (revokes sessions) |
+| GET | `/api/auth/google/start` / `callback` | `302` |
+| GET | `/api/auth/github/start` / `callback` | `302` |
+
+Callbacks redirect to `APP_ORIGIN/?auth=success` or
+`APP_ORIGIN/?auth_error=<lowercase_code>`.
+
+On `?auth=success` the app skips the startup splash and keeps the sign-in
+screen mounted. `App.tsx` restores the session, hands it to `SignUp`, and the
+screen plays the sign-in welcome sequence (loading steps → `Welcome Back!`)
+before opening the app. The query is removed from the URL after the notice is
+consumed.
+
+## Configuration
+
+See `server/.env.example`. Minimum for local email/password:
+
+```ini
+APP_ORIGIN=http://127.0.0.1:5175
+EMAIL_PROVIDER=file          # or none; only used by password reset
+```
+
+Google: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`
+(`http://127.0.0.1:3001/api/auth/google/callback`).
+GitHub: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_CALLBACK_URL`
+(`http://127.0.0.1:3001/api/auth/github/callback`). Full console steps:
+`docs/oauth-setup.md`.
+
+## Test evidence
+
+- `server`: 585/585 (`npm test`), including `tests/auth.test.ts` (17):
+  hashing, register/duplicate/validation, immediate sign-in after register,
+  generic login errors, reset + replay + session revocation, session
+  expiry/logout, rate limiting (429 on 11th), enforcement hook, provider
+  status, Google PKCE URL, bad state, Google create/reuse, link-conflict
+  rejection, GitHub verified/unverified, provider error.
+- root: 140/140 (`npx vitest run --maxWorkers=2 --no-file-parallelism`),
+  including 10 sign-up flows (including the OAuth-return welcome sequence)
+  and 4 session-client tests.
+- `npm run typecheck` (both) and `npm run build` pass.
+- Manual smoke against the real backend: register → login → `/me` → enforced
+  `/api/scans` 401/200 → logout → `/me` 401.
+
+## Not verified (stated, not simulated)
+
+- Real Google and GitHub authorization round trips.
+- Real email delivery (no SMTP transport included); reset links are readable
+  only from the local `none`/`file` outbox.
+- Per-scan authorization/ownership (session gating only).
+
+## Security controls
+
+- Argon2id (m=19456, t=2, p=1, 32-byte output); timing equalizer hash for
+  unknown emails.
+- Password length 8–256 enforced server-side and in the UI.
+- Rate limit: 10 failures / 15 min per email+IP for login, register, reset.
+- Reset tokens: 1 h TTL, single-use; OAuth state: 10 min, single-use.
+- Cookie: `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` in production.
+- Generic response for login/forgot; no account enumeration.
+- Error responses never contain tokens or provider secrets.

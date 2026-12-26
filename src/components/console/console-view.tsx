@@ -29,6 +29,7 @@ import {
   scanStageTotal,
 } from "@/lib/scan-format";
 import { Monogram, MonogramDefs } from "@/components/ui/monogram";
+import ModuleStatusPanel from "@/components/ui/module-status";
 import Terminal, { type TerminalLine } from "@/components/ui/terminal";
 import ScanDropdown from "@/components/ui/scan-dropdown";
 import { SceneBoostContext } from "@/components/ui/scene-background";
@@ -300,6 +301,12 @@ export default function ConsoleView({
     history.length === 0 &&
     !scanActive;
 
+  const hasNotices =
+    cancelError !== null ||
+    (viewedTerminal && viewedJob !== null && viewedJob.error !== null) ||
+    polling.connection === "polling-error" ||
+    events.connection === "polling-error";
+
   const feedLines: TerminalLine[] = useMemo(() => {
     if (events.events.length > 0) return events.events.map(eventToLine);
     let placeholder: string;
@@ -337,6 +344,11 @@ export default function ConsoleView({
         { key: "executableMetadata", value: capabilities.features.executableMetadata },
         { key: "sha256Hashing", value: capabilities.features.sha256Hashing },
         { key: "signatureVerification", value: capabilities.features.signatureVerification },
+        { key: "emulatorDiscovery", value: capabilities.features.emulatorDiscovery },
+        { key: "emulatorFileIntegrity", value: capabilities.features.emulatorFileIntegrity },
+        { key: "baselineComparison", value: capabilities.features.baselineComparison },
+        { key: "securityPosture", value: capabilities.features.securityPosture },
+        { key: "startupPersistence", value: capabilities.features.startupPersistence },
       ] as const);
 
   return (
@@ -424,7 +436,7 @@ export default function ConsoleView({
           initial={{ opacity: 0, y: reduced ? 0 : 18 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: reduced ? 0 : 0.8, delay: reduced ? 0 : 0.1, ease: EASE }}
-          className="relative z-10 mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col px-6 pb-8 lg:px-10"
+          className="relative z-10 mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col px-6 pb-10 lg:px-10"
         >
           <div className="shrink-0 pb-5">
             <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.3em] text-cyan-100/60">
@@ -434,175 +446,188 @@ export default function ConsoleView({
             <p className="mt-2 max-w-2xl text-[13px] leading-6 text-white/55">{CONSOLE.subtitle}</p>
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-3 pb-3">
-            <div className="min-w-0">
-              <ScanDropdown
-                scans={history}
-                selectedScanId={viewedScanId}
-                onSelect={(scanId) => setSelectedScanId(scanId)}
-                loading={historyLoading}
-                error={historyError}
-                onRetry={() => void loadHistory()}
-                disabled={scanActive}
-                label={CONSOLE.pickerLabel}
-                placeholder={CONSOLE.pickerPlaceholder}
-                emptyLabel={CONSOLE.pickerEmpty}
-                loadingLabel={CONSOLE.pickerLoading}
-                errorLabel={CONSOLE.historyLoadFailed}
-                refreshLabel={CONSOLE.refresh}
-                testId="scan-picker"
-              />
-            </div>
+          <div
+            data-testid="console-window"
+            className="liquid-glass relative flex min-h-[240px] w-full min-w-0 flex-1 flex-col overflow-hidden rounded-[22px]"
+          >
+            <header className="glass-toolbar relative z-20 flex shrink-0 flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
+              <div className="min-w-0">
+                <ScanDropdown
+                  scans={history}
+                  selectedScanId={viewedScanId}
+                  onSelect={(scanId) => setSelectedScanId(scanId)}
+                  loading={historyLoading}
+                  error={historyError}
+                  onRetry={() => void loadHistory()}
+                  disabled={scanActive}
+                  label={CONSOLE.pickerLabel}
+                  placeholder={CONSOLE.pickerPlaceholder}
+                  emptyLabel={CONSOLE.pickerEmpty}
+                  loadingLabel={CONSOLE.pickerLoading}
+                  errorLabel={CONSOLE.historyLoadFailed}
+                  refreshLabel={CONSOLE.refresh}
+                  testId="scan-picker"
+                />
+              </div>
 
-            {scanActive && (
-              <button
-                type="button"
-                onClick={cancelArmed ? () => void confirmCancel() : armCancel}
-                disabled={cancelBusy}
-                title={CONSOLE.cancelIdleNote}
-                className={`ml-auto inline-flex h-10 items-center gap-2 rounded-full border px-4 text-[11px] font-semibold uppercase tracking-[0.12em] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 ${
-                  cancelArmed
-                    ? "border-red-400/50 bg-red-500/15 text-red-100 hover:bg-red-500/25"
-                    : "border-white/15 bg-white/[0.03] text-white/65 hover:border-white/30 hover:text-white"
-                }`}
-              >
-                {cancelBusy ? (
-                  <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
-                ) : (
-                  <X aria-hidden className="size-3.5" />
-                )}
-                {cancelBusy ? CONSOLE.cancelBusy : cancelArmed ? CONSOLE.cancelArmed : CONSOLE.cancel}
-              </button>
-            )}
-          </div>
-
-          {noScans && (
-            <div className="mb-3 flex shrink-0 flex-wrap items-center gap-3 rounded-xl border border-cyan-300/20 bg-cyan-400/[0.05] px-3.5 py-2.5 text-[12px] leading-5 text-cyan-100/85">
-              <Info aria-hidden className="size-4 shrink-0" />
-              <span className="min-w-0 flex-1">{CONSOLE.noScansBody}</span>
-              <a
-                href="#"
-                className="glass-btn inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-[11px] font-semibold text-white/85 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
-              >
-                {CTAS.primary}
-                <ArrowUpRight aria-hidden className="size-3" />
-              </a>
-            </div>
-          )}
-
-          <div data-testid="terminal-window" className="min-h-[160px] w-full flex-1">
-            <Terminal
-              lines={feedLines}
-              busy={busy}
-              busyText={CONSOLE.terminalBusy}
-              title={CONSOLE.terminalTitle}
-              username="dynix"
-              hostname="local"
-              enableSound={false}
-              showSoundToggle={false}
-              showControls={false}
-              promptSymbol="➜"
-              theme="carbon"
-              fillHeight
-              className="h-full"
-            />
-          </div>
-
-          <div className="mt-3 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 px-1 text-[11px] text-white/45">
-            <span className="font-mono text-[10.5px] uppercase tracking-[0.14em]">
-              {CONSOLE.scanIdLabel}:{" "}
-              <span className="normal-case text-white/70" title={viewedScanId ?? undefined}>
-                {viewedScanId ?? CONSOLE.noneNote}
-              </span>
-            </span>
-            {viewedJob !== null && <ScanStatusBadge status={viewedJob.status} />}
-            {scanActive && viewedJob?.progress !== null && viewedJob?.progress !== undefined && (
-              <span className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] text-cyan-100/70">
-                <LoaderCircle aria-hidden className="size-3 animate-spin" />
-                {CONSOLE.stageLabel} {scanStagePosition(viewedJob.progress.stage)}/{scanStageTotal()} —{" "}
-                {scanStageLabel(viewedJob.progress.stage)}
-              </span>
-            )}
-            {viewedTerminal && viewedJob !== null && (
-              <span className="font-mono text-[10px] uppercase tracking-[0.14em]">
-                {viewedJob.processCount} {CONSOLE.processCountLabel} · {viewedJob.findingsCount}{" "}
-                {CONSOLE.findingsCountLabel} · {formatDuration(viewedJob.startedAt, viewedJob.completedAt)}
-              </span>
-            )}
-            {redirecting && (
-              <span className="inline-flex animate-pulse items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-cyan-200/80">
-                {CONSOLE.autoOpenNote}
-              </span>
-            )}
-            {viewedTerminal && viewedScanId !== null && (
-              <a
-                href={`#evidence/${encodeURIComponent(viewedScanId)}`}
-                className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-cyan-200/85 transition hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
-              >
-                {CONSOLE.viewReport}
-                <ArrowUpRight aria-hidden className="size-3" />
-              </a>
-            )}
-          </div>
-
-          {(cancelError !== null ||
-            (viewedTerminal && viewedJob !== null && viewedJob.error !== null) ||
-            polling.connection === "polling-error" ||
-            events.connection === "polling-error") && (
-            <div className="mt-3 flex shrink-0 flex-col gap-2">
-              {cancelError !== null && (
-                <Notice tone="danger" icon={<AlertTriangle aria-hidden className="size-4" />}>
-                  {cancelError}
-                </Notice>
-              )}
-              {viewedTerminal && viewedJob !== null && viewedJob.error !== null && (
-                <Notice tone="danger" icon={<AlertTriangle aria-hidden className="size-4" />}>
-                  <span className="font-mono text-[10px] uppercase tracking-[0.16em]">
-                    {CONSOLE.failureLabel}: {viewedJob.error.code}
-                  </span>{" "}
-                  {viewedJob.error.message}
-                </Notice>
-              )}
-              {polling.connection === "polling-error" && (
-                <Notice
-                  tone="warning"
-                  testId="poll-degraded"
-                  icon={<WifiOff aria-hidden className="size-4" />}
-                  action={
-                    <button
-                      type="button"
-                      onClick={polling.refresh}
-                      className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 text-[11px] text-white/75 transition hover:bg-white/[0.1] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
-                    >
-                      <RefreshCw aria-hidden className="size-3" />
-                      {CONSOLE.reconnect}
-                    </button>
-                  }
+              {scanActive && (
+                <button
+                  type="button"
+                  onClick={cancelArmed ? () => void confirmCancel() : armCancel}
+                  disabled={cancelBusy}
+                  title={CONSOLE.cancelIdleNote}
+                  className={`ml-auto inline-flex h-10 items-center gap-2 rounded-full border px-4 text-[11px] font-semibold uppercase tracking-[0.12em] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 ${
+                    cancelArmed
+                      ? "border-red-400/50 bg-red-500/15 text-red-100 hover:bg-red-500/25"
+                      : "border-white/15 bg-white/[0.03] text-white/65 hover:border-white/30 hover:text-white"
+                  }`}
                 >
-                  {CONSOLE.pollDegradedNote}
-                </Notice>
+                  {cancelBusy ? (
+                    <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
+                  ) : (
+                    <X aria-hidden className="size-3.5" />
+                  )}
+                  {cancelBusy ? CONSOLE.cancelBusy : cancelArmed ? CONSOLE.cancelArmed : CONSOLE.cancel}
+                </button>
               )}
-              {events.connection === "polling-error" && (
-                <Notice
-                  tone="warning"
-                  testId="feed-degraded"
-                  icon={<WifiOff aria-hidden className="size-4" />}
-                  action={
-                    <button
-                      type="button"
-                      onClick={events.refresh}
-                      className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 text-[11px] text-white/75 transition hover:bg-white/[0.1] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
+            </header>
+
+            <div className="relative z-10 flex min-h-0 flex-1 flex-col gap-3 px-4 py-4 sm:px-5">
+              {(noScans || hasNotices) && (
+                <div className="flex shrink-0 flex-col gap-2">
+                  {noScans && (
+                    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-cyan-300/20 bg-cyan-400/[0.05] px-3.5 py-2.5 text-[12px] leading-5 text-cyan-100/85">
+                      <Info aria-hidden className="size-4 shrink-0" />
+                      <span className="min-w-0 flex-1">{CONSOLE.noScansBody}</span>
+                      <a
+                        href="#"
+                        className="glass-btn inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-[11px] font-semibold text-white/85 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
+                      >
+                        {CTAS.primary}
+                        <ArrowUpRight aria-hidden className="size-3" />
+                      </a>
+                    </div>
+                  )}
+
+                  {cancelError !== null && (
+                    <Notice tone="danger" icon={<AlertTriangle aria-hidden className="size-4" />}>
+                      {cancelError}
+                    </Notice>
+                  )}
+                  {viewedTerminal && viewedJob !== null && viewedJob.error !== null && (
+                    <Notice tone="danger" icon={<AlertTriangle aria-hidden className="size-4" />}>
+                      <span className="font-mono text-[10px] uppercase tracking-[0.16em]">
+                        {CONSOLE.failureLabel}: {viewedJob.error.code}
+                      </span>{" "}
+                      {viewedJob.error.message}
+                    </Notice>
+                  )}
+                  {polling.connection === "polling-error" && (
+                    <Notice
+                      tone="warning"
+                      testId="poll-degraded"
+                      icon={<WifiOff aria-hidden className="size-4" />}
+                      action={
+                        <button
+                          type="button"
+                          onClick={polling.refresh}
+                          className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 text-[11px] text-white/75 transition hover:bg-white/[0.1] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
+                        >
+                          <RefreshCw aria-hidden className="size-3" />
+                          {CONSOLE.reconnect}
+                        </button>
+                      }
                     >
-                      <RefreshCw aria-hidden className="size-3" />
-                      {CONSOLE.reconnect}
-                    </button>
-                  }
-                >
-                  {CONSOLE.feedDegradedNote}
-                </Notice>
+                      {CONSOLE.pollDegradedNote}
+                    </Notice>
+                  )}
+                  {events.connection === "polling-error" && (
+                    <Notice
+                      tone="warning"
+                      testId="feed-degraded"
+                      icon={<WifiOff aria-hidden className="size-4" />}
+                      action={
+                        <button
+                          type="button"
+                          onClick={events.refresh}
+                          className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 text-[11px] text-white/75 transition hover:bg-white/[0.1] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
+                        >
+                          <RefreshCw aria-hidden className="size-3" />
+                          {CONSOLE.reconnect}
+                        </button>
+                      }
+                    >
+                      {CONSOLE.feedDegradedNote}
+                    </Notice>
+                  )}
+                </div>
+              )}
+
+              <div data-testid="terminal-window" className="min-h-[160px] w-full flex-1">
+                <Terminal
+                  lines={feedLines}
+                  busy={busy}
+                  busyText={CONSOLE.terminalBusy}
+                  title={CONSOLE.terminalTitle}
+                  username="dynix"
+                  hostname="local"
+                  enableSound={false}
+                  showSoundToggle={false}
+                  showControls={false}
+                  promptSymbol="➜"
+                  theme="glass"
+                  fillHeight
+                  className="h-full"
+                />
+              </div>
+
+              {viewedScanId !== null && (
+                <ModuleStatusPanel client={client} scanId={viewedScanId} variant="compact" />
               )}
             </div>
-          )}
+
+            <footer className="glass-footer relative z-20 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-white/[0.07] px-4 py-3 text-[11px] text-white/45 sm:px-5">
+              <span className="font-mono text-[10.5px] uppercase tracking-[0.14em]">
+                {CONSOLE.scanIdLabel}:{" "}
+                <span className="normal-case text-white/70" title={viewedScanId ?? undefined}>
+                  {viewedScanId ?? CONSOLE.noneNote}
+                </span>
+              </span>
+              {viewedJob !== null && <ScanStatusBadge status={viewedJob.status} />}
+              {viewedJob?.gameProfile != null && (
+                <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-white/40">
+                  {CONSOLE.gameProfileLabel}: {viewedJob.gameProfile}
+                </span>
+              )}
+              {scanActive && viewedJob?.progress !== null && viewedJob?.progress !== undefined && (
+                <span className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] text-cyan-100/70">
+                  <LoaderCircle aria-hidden className="size-3 animate-spin" />
+                  {CONSOLE.stageLabel} {scanStagePosition(viewedJob.progress.stage)}/{scanStageTotal()} —{" "}
+                  {scanStageLabel(viewedJob.progress.stage)}
+                </span>
+              )}
+              {viewedTerminal && viewedJob !== null && (
+                <span className="font-mono text-[10px] uppercase tracking-[0.14em]">
+                  {viewedJob.processCount} {CONSOLE.processCountLabel} · {viewedJob.findingsCount}{" "}
+                  {CONSOLE.findingsCountLabel} · {formatDuration(viewedJob.startedAt, viewedJob.completedAt)}
+                </span>
+              )}
+              {redirecting && (
+                <span className="inline-flex animate-pulse items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-cyan-200/80">
+                  {CONSOLE.autoOpenNote}
+                </span>
+              )}
+              {viewedTerminal && viewedScanId !== null && (
+                <a
+                  href={`#evidence/${encodeURIComponent(viewedScanId)}`}
+                  className="ml-auto inline-flex items-center gap-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-cyan-200/85 transition hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
+                >
+                  {CONSOLE.viewReport}
+                  <ArrowUpRight aria-hidden className="size-3" />
+                </a>
+              )}
+            </footer>
+          </div>
 
           {capabilities !== null && (
             <div className="mt-4 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-white/[0.06] pt-4 font-mono text-[10px] uppercase tracking-[0.14em] text-white/40">

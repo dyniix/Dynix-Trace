@@ -34,6 +34,7 @@ export type FindingCategory = (typeof FINDING_CATEGORIES)[number];
 export const PLATFORMS = [
   "msi_app_player",
   "bluestacks_5",
+  "bluestacks_4",
   "google_play_games_beta",
 ] as const;
 export type PlatformId = (typeof PLATFORMS)[number];

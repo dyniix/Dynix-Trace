@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, LoaderCircle, RefreshCw } from "lucide-react";
-import { CONSOLE } from "@/data";
+import { CONSOLE, EVIDENCE } from "@/data";
 import { ScannerApiError, type Finding, type ScannerClient } from "@/lib/scanner-api";
 
 const SEVERITY_TONES: Record<string, string> = {
@@ -97,10 +97,98 @@ export default function FindingsList({
           </div>
           <p className="mt-2 text-[12px] leading-5 text-white/65">{finding.description}</p>
           <div className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1 font-mono text-[10px] uppercase tracking-[0.14em] text-white/40">
+            <span>Category: {finding.category}</span>
             <span>Rule: {finding.ruleId}</span>
             <span>Verification: {finding.verificationStatus}</span>
             <span>Evidence refs: {finding.evidenceReferences.length}</span>
           </div>
+
+          <details className="mt-3 border-t border-white/[0.08] pt-2.5">
+            <summary className="cursor-pointer font-mono text-[9.5px] uppercase tracking-[0.16em] text-white/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60">
+              {EVIDENCE.integrityDetails}
+            </summary>
+            <div className="mt-2 flex flex-col gap-2.5">
+              <div>
+                <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-white/35">
+                  {EVIDENCE.integrityReferences}
+                </p>
+                <ul className="mt-1 flex flex-col gap-0.5">
+                  {finding.evidenceReferences.map((reference) => (
+                    <li key={`${reference.kind}:${reference.refId}`} className="font-mono text-[10.5px] text-white/55">
+                      {reference.label}
+                      <span className="ml-2 text-white/30">
+                        {reference.kind} · {reference.refId}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {finding.integrity !== undefined && (
+                <>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[10px] text-white/45">
+                    <span>
+                      {EVIDENCE.integrityClassification}: {finding.integrity.classification}
+                    </span>
+                    <span>
+                      {EVIDENCE.integrityConfidence}: {finding.integrity.confidence}
+                    </span>
+                    {finding.integrity.baselineReferenceId !== null && (
+                      <span>Reference: {finding.integrity.baselineReferenceId}</span>
+                    )}
+                  </div>
+                  <ul className="flex list-disc flex-col gap-0.5 pl-4">
+                    {finding.integrity.observedFacts.map((fact) => (
+                      <li key={fact} className="text-[11px] leading-5 text-white/60">
+                        {fact}
+                      </li>
+                    ))}
+                    {finding.integrity.referenceFacts.map((fact) => (
+                      <li key={fact} className="text-[11px] leading-5 text-white/45">
+                        {fact}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-[11.5px] leading-5 text-white/65">
+                    <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-white/35">
+                      {EVIDENCE.integrityNextStep}:
+                    </span>{" "}
+                    {finding.integrity.recommendedNextStep}
+                  </p>
+                </>
+              )}
+
+              {finding.alternativeExplanations.length > 0 && (
+                <div>
+                  <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-white/35">
+                    {EVIDENCE.integrityAlternatives}
+                  </p>
+                  <ul className="mt-1 flex list-disc flex-col gap-0.5 pl-4">
+                    {finding.alternativeExplanations.map((alternative) => (
+                      <li key={alternative} className="text-[11px] leading-5 text-white/60">
+                        {alternative}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {finding.limitations.length > 0 && (
+                <div>
+                  <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-white/35">
+                    {CONSOLE.limitationsLabel}
+                  </p>
+                  <ul className="mt-1 flex list-disc flex-col gap-0.5 pl-4">
+                    {finding.limitations.map((limitation) => (
+                      <li key={limitation} className="text-[11px] leading-5 text-white/50">
+                        {limitation}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          </details>
         </li>
       ))}
     </ul>

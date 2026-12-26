@@ -48,6 +48,31 @@ export function isAbortError(error: unknown): boolean {
 }
 
 /**
+ * Builds the child environment for a fixed inspection script.
+ *
+ * Windows PowerShell 5.1 inherits `PSModulePath` verbatim from a non-PowerShell
+ * parent. When DYNIX TRACE is started from PowerShell 7 (or another host that
+ * exports the PS7 module path), Windows PowerShell then tries to load PS7
+ * modules first and built-in modules such as `Microsoft.PowerShell.Security`
+ * fail to load, which silently breaks Authenticode inspection. Let Windows
+ * PowerShell rebuild its default module path unless the caller supplied one
+ * explicitly. The runner never adds module paths or loads user code.
+ */
+export function buildPowerShellChildEnv(
+  executablePath: string,
+  parentEnv: NodeJS.ProcessEnv = process.env,
+  overrides?: Record<string, string>,
+): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...parentEnv, ...overrides };
+  const executableName = executablePath.replace(/\\/g, "/").split("/").pop()?.toLowerCase();
+  const isWindowsPowerShell = executableName === "powershell.exe" || executableName === "powershell";
+  if (isWindowsPowerShell && overrides?.PSModulePath === undefined) {
+    delete env.PSModulePath;
+  }
+  return env;
+}
+
+/**
  * Runs a fixed, compile-time PowerShell script. The script text is never
  * built from user input; dynamic values reach scripts only through
  * environment variables, which the shell does not interpolate. Read-only:
@@ -80,7 +105,7 @@ export function createPowerShellRunner(powershellPath?: string): PowerShellRunne
             signal: options.signal,
             windowsHide: true,
             maxBuffer: MAX_OUTPUT_BYTES,
-            env: { ...process.env, ...options.env },
+            env: buildPowerShellChildEnv(executablePath, process.env, options.env),
           },
           (error, stdout, stderr) => {
             const durationMs = Date.now() - startedAt;

@@ -1,5 +1,29 @@
 import { join, resolve } from "node:path";
 
+export type GoogleEnv = {
+  clientId: string;
+  clientSecret: string;
+  callbackUrl: string;
+};
+
+export type GitHubEnv = {
+  clientId: string;
+  clientSecret: string;
+  callbackUrl: string;
+};
+
+export type AuthEnv = {
+  appOrigin: string;
+  sessionTtlMs: number;
+  cookieSecure: boolean;
+  /** When true, scanner/AI routes require an authenticated session. */
+  enforceSessions: boolean;
+  emailProvider: "none" | "file";
+  google: GoogleEnv | null;
+  github: GitHubEnv | null;
+  isProduction: boolean;
+};
+
 export type ServerEnv = {
   host: string;
   port: number;
@@ -10,9 +34,45 @@ export type ServerEnv = {
   allowLocalAi: boolean;
   maxConcurrentScans: number;
   maxQueuedScans: number;
+  auth: AuthEnv;
 };
 
 const DEFAULT_CORS_ORIGINS = ["http://localhost:5175", "http://127.0.0.1:5175"];
+const DEFAULT_SESSION_TTL_DAYS = 30;
+
+function readBoolean(value: string | undefined, fallback: boolean): boolean {
+  if (value === undefined) return fallback;
+  const normalized = value.trim().toLowerCase();
+  if (normalized === "true" || normalized === "1" || normalized === "yes") return true;
+  if (normalized === "false" || normalized === "0" || normalized === "no") return false;
+  return fallback;
+}
+
+function readSessionTtlMs(value: string | undefined): number {
+  const raw = value?.trim();
+  const days = raw === undefined || raw.length === 0 ? DEFAULT_SESSION_TTL_DAYS : Number(raw);
+  if (!Number.isFinite(days) || days <= 0 || days > 365) {
+    throw new Error(
+      `Invalid AUTH_SESSION_TTL_DAYS "${String(value)}". Expected a number of days between 1 and 365.`,
+    );
+  }
+  return Math.round(days * 24 * 60 * 60 * 1000);
+}
+
+/** A provider is configured only when all three required values are present. */
+function readProviderCredentials(
+  id: string | undefined,
+  secret: string | undefined,
+  callback: string | undefined,
+): { clientId: string; clientSecret: string; callbackUrl: string } | null {
+  const clientId = id?.trim() ?? "";
+  const clientSecret = secret?.trim() ?? "";
+  const callbackUrl = callback?.trim() ?? "";
+  if (clientId.length === 0 || clientSecret.length === 0 || callbackUrl.length === 0) {
+    return null;
+  }
+  return { clientId, clientSecret, callbackUrl };
+}
 
 export function readEnv(
   source: NodeJS.ProcessEnv = process.env,
@@ -59,5 +119,37 @@ export function readEnv(
     allowLocalAi: (source.DYNIX_ALLOW_LOCAL_AI ?? "false").trim().toLowerCase() === "true",
     maxConcurrentScans,
     maxQueuedScans,
+    auth: readAuthEnv(source, configuredOrigins.length > 0 ? configuredOrigins : DEFAULT_CORS_ORIGINS),
+  };
+}
+
+function readAuthEnv(source: NodeJS.ProcessEnv, corsOrigins: string[]): AuthEnv {
+  const isProduction = (source.NODE_ENV ?? "").trim().toLowerCase() === "production";
+  const appOrigin = (source.APP_ORIGIN?.trim() || corsOrigins[0] || "http://127.0.0.1:5175").replace(
+    /\/+$/,
+    "",
+  );
+  const rawEmailProvider = (source.EMAIL_PROVIDER ?? "none").trim().toLowerCase();
+  const emailProvider = rawEmailProvider === "file" ? "file" : "none";
+
+  return {
+    appOrigin,
+    sessionTtlMs: readSessionTtlMs(source.AUTH_SESSION_TTL_DAYS),
+    // Local development runs over http, where a Secure cookie would never be
+    // sent. Production defaults to Secure and can be overridden explicitly.
+    cookieSecure: readBoolean(source.AUTH_COOKIE_SECURE, isProduction),
+    enforceSessions: readBoolean(source.AUTH_ENFORCE_SESSIONS, isProduction),
+    emailProvider,
+    google: readProviderCredentials(
+      source.GOOGLE_CLIENT_ID,
+      source.GOOGLE_CLIENT_SECRET,
+      source.GOOGLE_CALLBACK_URL,
+    ),
+    github: readProviderCredentials(
+      source.GITHUB_CLIENT_ID,
+      source.GITHUB_CLIENT_SECRET,
+      source.GITHUB_CALLBACK_URL,
+    ),
+    isProduction,
   };
 }

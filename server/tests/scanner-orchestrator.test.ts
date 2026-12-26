@@ -76,7 +76,7 @@ test("a successful scan completes with evidence persisted and deterministic ids"
   ]);
   const orchestrator = createScanOrchestrator({ persistence, processCollector: collector });
 
-  const started = await orchestrator.startScan({});
+  const started = await orchestrator.startScan({ gameProfile: "free_fire" });
   assert.equal(started.status, "QUEUED");
   const job = await waitForTerminalScan(persistence, started.scanId);
   assert.equal(job.status, "COMPLETED");
@@ -105,7 +105,7 @@ test("warnings in collection produce COMPLETED_WITH_WARNINGS, not a clean verdic
     { complete: false },
   );
   const orchestrator = createScanOrchestrator({ persistence, processCollector: collector });
-  const started = await orchestrator.startScan({});
+  const started = await orchestrator.startScan({ gameProfile: "free_fire" });
   const job = await waitForTerminalScan(persistence, started.scanId);
   assert.equal(job.status, "COMPLETED_WITH_WARNINGS");
   assert.ok(job.warnings.length > 0);
@@ -122,7 +122,7 @@ test("an engine failure fails the scan with the engine error code", async () => 
     },
   };
   const orchestrator = createScanOrchestrator({ persistence, processCollector: collector });
-  const started = await orchestrator.startScan({});
+  const started = await orchestrator.startScan({ gameProfile: "free_fire" });
   const job = await waitForTerminalScan(persistence, started.scanId);
   assert.equal(job.status, "FAILED");
   assert.equal(job.error?.code, "PS_UNAVAILABLE");
@@ -139,7 +139,7 @@ test("an unexpected engine error fails safely without leaking internals", async 
     },
   };
   const orchestrator = createScanOrchestrator({ persistence, processCollector: collector });
-  const started = await orchestrator.startScan({});
+  const started = await orchestrator.startScan({ gameProfile: "free_fire" });
   const job = await waitForTerminalScan(persistence, started.scanId);
   assert.equal(job.status, "FAILED");
   assert.equal(job.error?.code, "SCAN_ENGINE_FAILURE");
@@ -178,7 +178,7 @@ test("executable metadata is collected once per unique path and attached", async
     processCollector: collector,
     executableCollector,
   });
-  const started = await orchestrator.startScan({});
+  const started = await orchestrator.startScan({ gameProfile: "free_fire" });
   const job = await waitForTerminalScan(persistence, started.scanId);
   assert.equal(job.status, "COMPLETED");
   assert.equal(calls, 2);
@@ -186,6 +186,46 @@ test("executable metadata is collected once per unique path and attached", async
   const evidence = await persistence.listProcessEvidence(started.scanId, { limit: 10, offset: 0 });
   const hashes = new Set(evidence.map((item) => item.executable?.sha256.value ?? null));
   assert.deepEqual([...hashes], ["a".repeat(64)]);
+});
+
+test("a signature status that could not be determined is reported as a blind spot", async () => {
+  const persistence = makePersistence();
+  const executableCollector: ExecutableMetadataCollector = {
+    provenance: "mocked",
+    async collectExecutableMetadata() {
+      return {
+        metadata: {
+          fileSizeBytes: 1234,
+          sha256: "b".repeat(64),
+          // The check ran but no verdict could be established.
+          signatureStatus: "UNKNOWN",
+          signatureMethod: "windows-authenticode",
+          signerName: null,
+          createdAt: "2026-01-01T00:00:00.000Z",
+          modifiedAt: "2026-01-01T00:00:00.000Z",
+        },
+        warnings: [],
+        limitations: [],
+      };
+    },
+  };
+  const collector = createMockProcessCollector([
+    mockProcessRecord({ processId: 10, executablePath: "C:\\Demo\\one.exe" }),
+    mockProcessRecord({ processId: 20, executablePath: "C:\\Demo\\two.exe" }),
+  ]);
+  const orchestrator = createScanOrchestrator({
+    persistence,
+    processCollector: collector,
+    executableCollector,
+  });
+  const started = await orchestrator.startScan({ gameProfile: "free_fire" });
+  const job = await waitForTerminalScan(persistence, started.scanId);
+  assert.equal(job.status, "COMPLETED_WITH_WARNINGS");
+
+  const warning = job.warnings.find((item) => item.code === "SIGNATURE_CHECK_UNAVAILABLE");
+  assert.ok(warning, "the indeterminate signature status must be reported");
+  assert.equal(warning.occurrences, 2);
+  assert.ok(warning.message.includes("2"));
 });
 
 test("finding rules produce persisted findings with rule linkage", async () => {
@@ -209,7 +249,7 @@ test("finding rules produce persisted findings with rule linkage", async () => {
       })),
   };
   const orchestrator = createScanOrchestrator({ persistence, processCollector: collector, rules: [rule] });
-  const started = await orchestrator.startScan({});
+  const started = await orchestrator.startScan({ gameProfile: "free_fire" });
   const job = await waitForTerminalScan(persistence, started.scanId);
   assert.equal(job.status, "COMPLETED");
   assert.equal(job.findingsCount, 1);
@@ -241,7 +281,7 @@ test("an invalid rule draft fails the scan instead of persisting a broken findin
     ],
   };
   const orchestrator = createScanOrchestrator({ persistence, processCollector: collector, rules: [badRule] });
-  const started = await orchestrator.startScan({});
+  const started = await orchestrator.startScan({ gameProfile: "free_fire" });
   const job = await waitForTerminalScan(persistence, started.scanId);
   assert.equal(job.status, "FAILED");
   assert.equal(job.findingsCount, 0);
@@ -258,10 +298,10 @@ test("the queue enforces its capacity with an explicit error", async () => {
     maxQueuedScans: 1,
   });
 
-  const first = await orchestrator.startScan({});
-  const second = await orchestrator.startScan({});
+  const first = await orchestrator.startScan({ gameProfile: "free_fire" });
+  const second = await orchestrator.startScan({ gameProfile: "free_fire" });
   await assert.rejects(
-    () => orchestrator.startScan({}),
+    () => orchestrator.startScan({ gameProfile: "free_fire" }),
     (error: unknown) =>
       error instanceof AppError && error.code === "SCAN_QUEUE_FULL" && error.status === 429,
   );
@@ -284,8 +324,8 @@ test("cancelling a queued scan removes it before it ever runs", async () => {
     maxQueuedScans: 5,
   });
 
-  const first = await orchestrator.startScan({});
-  const second = await orchestrator.startScan({});
+  const first = await orchestrator.startScan({ gameProfile: "free_fire" });
+  const second = await orchestrator.startScan({ gameProfile: "free_fire" });
   const cancelled = await orchestrator.cancelScan(second.scanId);
   assert.equal(cancelled.status, "CANCELLED");
 
@@ -300,7 +340,7 @@ test("cancelling a running scan aborts it and records CANCELLED", async () => {
   const persistence = makePersistence();
   const gated = gatedCollector();
   const orchestrator = createScanOrchestrator({ persistence, processCollector: gated.collector });
-  const started = await orchestrator.startScan({});
+  const started = await orchestrator.startScan({ gameProfile: "free_fire" });
   await new Promise((resolve) => setTimeout(resolve, 25));
   assert.equal((await persistence.getJob(started.scanId))?.status, "RUNNING");
 
@@ -320,7 +360,7 @@ test("cancel errors are explicit: unknown scan, already finished scan", async ()
     (error: unknown) => error instanceof AppError && error.code === "SCAN_NOT_FOUND" && error.status === 404,
   );
 
-  const started = await orchestrator.startScan({});
+  const started = await orchestrator.startScan({ gameProfile: "free_fire" });
   gated.release();
   await waitForTerminalScan(persistence, started.scanId);
   await assert.rejects(
@@ -333,7 +373,7 @@ test("without a collector the scanner refuses to start anything", async () => {
   const persistence = makePersistence();
   const orchestrator = createScanOrchestrator({ persistence, processCollector: null });
   await assert.rejects(
-    () => orchestrator.startScan({}),
+    () => orchestrator.startScan({ gameProfile: "free_fire" }),
     (error: unknown) => error instanceof AppError && error.code === "SCANNER_UNAVAILABLE" && error.status === 503,
   );
 });
@@ -343,7 +383,7 @@ test("restart recovery fails interrupted jobs with SCAN_INTERRUPTED and leaves f
   const collector = createMockProcessCollector([mockProcessRecord({ processId: 1 })]);
   const orchestrator = createScanOrchestrator({ persistence, processCollector: collector });
 
-  const done = await orchestrator.startScan({});
+  const done = await orchestrator.startScan({ gameProfile: "free_fire" });
   await waitForTerminalScan(persistence, done.scanId);
 
   const interruptedRunning = "scan-interrupted-running";
@@ -354,6 +394,7 @@ test("restart recovery fails interrupted jobs with SCAN_INTERRUPTED and leaves f
     platform: "win32",
     scannerVersion: "mock-0.0.0",
     collectorProvenance: "mocked",
+    gameProfile: null,
     progress: null,
     checksAttempted: 0,
     checksCompleted: 0,
@@ -373,6 +414,7 @@ test("restart recovery fails interrupted jobs with SCAN_INTERRUPTED and leaves f
     platform: "win32",
     scannerVersion: "mock-0.0.0",
     collectorProvenance: "mocked",
+    gameProfile: null,
     progress: null,
     checksAttempted: 0,
     checksCompleted: 0,
@@ -404,7 +446,7 @@ test("the console feed records executed steps in sequence order", async () => {
     mockProcessRecord({ processId: 20, executablePath: "C:\\Demo\\b.exe" }),
   ]);
   const orchestrator = createScanOrchestrator({ persistence, processCollector: collector });
-  const started = await orchestrator.startScan({});
+  const started = await orchestrator.startScan({ gameProfile: "free_fire" });
   await waitForTerminalScan(persistence, started.scanId);
 
   const events = await persistence.listScanEvents(started.scanId, { afterSeq: 0, limit: 200 });
@@ -486,7 +528,7 @@ test("high-severity findings become red risk events, medium findings become warn
     processCollector: collector,
     rules: [rule],
   });
-  const started = await orchestrator.startScan({});
+  const started = await orchestrator.startScan({ gameProfile: "free_fire" });
   await waitForTerminalScan(persistence, started.scanId);
 
   const events = await persistence.listScanEvents(started.scanId, { afterSeq: 0, limit: 200 });
@@ -509,7 +551,7 @@ test("a failed scan ends its console feed with an error event", async () => {
     },
   };
   const orchestrator = createScanOrchestrator({ persistence, processCollector: collector });
-  const started = await orchestrator.startScan({});
+  const started = await orchestrator.startScan({ gameProfile: "free_fire" });
   await waitForTerminalScan(persistence, started.scanId);
 
   const events = await persistence.listScanEvents(started.scanId, { afterSeq: 0, limit: 200 });
@@ -522,7 +564,7 @@ test("a cancelled scan records an explicit cancellation warning in its feed", as
   const persistence = makePersistence();
   const gated = gatedCollector();
   const orchestrator = createScanOrchestrator({ persistence, processCollector: gated.collector });
-  const started = await orchestrator.startScan({});
+  const started = await orchestrator.startScan({ gameProfile: "free_fire" });
   await new Promise((resolve) => setTimeout(resolve, 25));
   await orchestrator.cancelScan(started.scanId);
 

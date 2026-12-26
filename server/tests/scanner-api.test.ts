@@ -17,13 +17,13 @@ const MOCK_COLLECTOR = () =>
 
 test("a scan can be started, followed and read back through the API", async () => {
   const context = await createTestApp({
-    scanner: { processCollector: MOCK_COLLECTOR(), executableCollector: null },
+    scanner: { processCollector: MOCK_COLLECTOR(), executableCollector: null, emulatorDiscoveryCollector: null, emulatorFileCollector: null },
   });
   try {
     const started = await context.app.inject({
       method: "POST",
       url: "/api/scanner/scans",
-      payload: {},
+      payload: { gameProfile: "free_fire" },
     });
     assert.equal(started.statusCode, 202);
     const startBody = started.json() as { scan: { scanId: string; status: string } };
@@ -50,7 +50,7 @@ test("a scan can be started, followed and read back through the API", async () =
 
 test("the scan request body is strictly empty: commands and paths are rejected", async () => {
   const context = await createTestApp({
-    scanner: { processCollector: MOCK_COLLECTOR(), executableCollector: null },
+    scanner: { processCollector: MOCK_COLLECTOR(), executableCollector: null, emulatorDiscoveryCollector: null, emulatorFileCollector: null },
   });
   try {
     for (const payload of [
@@ -73,7 +73,7 @@ test("the scan request body is strictly empty: commands and paths are rejected",
 
 test("scanner query params are validated instead of silently defaulted", async () => {
   const context = await createTestApp({
-    scanner: { processCollector: MOCK_COLLECTOR(), executableCollector: null },
+    scanner: { processCollector: MOCK_COLLECTOR(), executableCollector: null, emulatorDiscoveryCollector: null, emulatorFileCollector: null },
   });
   try {
     const badLimit = await context.app.inject({
@@ -88,13 +88,16 @@ test("scanner query params are validated instead of silently defaulted", async (
 
 test("unknown scans return SCAN_NOT_FOUND on every scanner route", async () => {
   const context = await createTestApp({
-    scanner: { processCollector: MOCK_COLLECTOR(), executableCollector: null },
+    scanner: { processCollector: MOCK_COLLECTOR(), executableCollector: null, emulatorDiscoveryCollector: null, emulatorFileCollector: null },
   });
   try {
     for (const url of [
       "/api/scanner/scans/scan-missing",
       "/api/scanner/scans/scan-missing/evidence",
       "/api/scanner/scans/scan-missing/findings",
+      "/api/scanner/scans/scan-missing/emulators",
+      "/api/scanner/scans/scan-missing/emulator-files",
+      "/api/scanner/scans/scan-missing/integrity",
       "/api/scanner/scans/scan-missing/events",
       "/api/scanner/scans/scan-missing/report",
     ]) {
@@ -114,13 +117,13 @@ test("unknown scans return SCAN_NOT_FOUND on every scanner route", async () => {
 
 test("evidence and findings endpoints expose persisted scan data with pagination", async () => {
   const context = await createTestApp({
-    scanner: { processCollector: MOCK_COLLECTOR(), executableCollector: null },
+    scanner: { processCollector: MOCK_COLLECTOR(), executableCollector: null, emulatorDiscoveryCollector: null, emulatorFileCollector: null },
   });
   try {
     const started = await context.app.inject({
       method: "POST",
       url: "/api/scanner/scans",
-      payload: {},
+      payload: { gameProfile: "free_fire" },
     });
     const scanId = (started.json() as { scan: { scanId: string } }).scan.scanId;
     await waitForTerminalScan(context.scanner.persistence, scanId);
@@ -153,13 +156,13 @@ test("evidence and findings endpoints expose persisted scan data with pagination
 
 test("the events endpoint serves the console feed with an after cursor", async () => {
   const context = await createTestApp({
-    scanner: { processCollector: MOCK_COLLECTOR(), executableCollector: null },
+    scanner: { processCollector: MOCK_COLLECTOR(), executableCollector: null, emulatorDiscoveryCollector: null, emulatorFileCollector: null },
   });
   try {
     const started = await context.app.inject({
       method: "POST",
       url: "/api/scanner/scans",
-      payload: {},
+      payload: { gameProfile: "free_fire" },
     });
     const scanId = (started.json() as { scan: { scanId: string } }).scan.scanId;
     await waitForTerminalScan(context.scanner.persistence, scanId);
@@ -201,13 +204,13 @@ test("the events endpoint serves the console feed with an after cursor", async (
 
 test("the report endpoint returns the heuristic risk score and honest statistics", async () => {
   const context = await createTestApp({
-    scanner: { processCollector: MOCK_COLLECTOR(), executableCollector: null },
+    scanner: { processCollector: MOCK_COLLECTOR(), executableCollector: null, emulatorDiscoveryCollector: null, emulatorFileCollector: null },
   });
   try {
     const started = await context.app.inject({
       method: "POST",
       url: "/api/scanner/scans",
-      payload: {},
+      payload: { gameProfile: "free_fire" },
     });
     const scanId = (started.json() as { scan: { scanId: string } }).scan.scanId;
     await waitForTerminalScan(context.scanner.persistence, scanId);
@@ -245,7 +248,7 @@ test("the report endpoint returns the heuristic risk score and honest statistics
 
 test("capabilities honestly describe the registered (mocked) collector", async () => {
   const context = await createTestApp({
-    scanner: { processCollector: MOCK_COLLECTOR(), executableCollector: null },
+    scanner: { processCollector: MOCK_COLLECTOR(), executableCollector: null, emulatorDiscoveryCollector: null, emulatorFileCollector: null },
   });
   try {
     const response = await context.app.inject({ method: "GET", url: "/api/scanner/capabilities" });
@@ -270,13 +273,13 @@ test("capabilities honestly describe the registered (mocked) collector", async (
 
 test("cancelling a finished scan is rejected with INVALID_TRANSITION", async () => {
   const context = await createTestApp({
-    scanner: { processCollector: MOCK_COLLECTOR(), executableCollector: null },
+    scanner: { processCollector: MOCK_COLLECTOR(), executableCollector: null, emulatorDiscoveryCollector: null, emulatorFileCollector: null },
   });
   try {
     const started = await context.app.inject({
       method: "POST",
       url: "/api/scanner/scans",
-      payload: {},
+      payload: { gameProfile: "free_fire" },
     });
     const scanId = (started.json() as { scan: { scanId: string } }).scan.scanId;
     await waitForTerminalScan(context.scanner.persistence, scanId);
@@ -326,20 +329,20 @@ test("the scan queue capacity is enforced at the API level", async () => {
   };
   const context = await createTestApp({
     env: { DYNIX_MAX_CONCURRENT_SCANS: "1", DYNIX_MAX_QUEUED_SCANS: "0" },
-    scanner: { processCollector: slowCollector, executableCollector: null },
+    scanner: { processCollector: slowCollector, executableCollector: null, emulatorDiscoveryCollector: null, emulatorFileCollector: null },
   });
   try {
     const first = await context.app.inject({
       method: "POST",
       url: "/api/scanner/scans",
-      payload: {},
+      payload: { gameProfile: "free_fire" },
     });
     assert.equal(first.statusCode, 202);
 
     const busy = await context.app.inject({
       method: "POST",
       url: "/api/scanner/scans",
-      payload: {},
+      payload: { gameProfile: "free_fire" },
     });
     assert.equal(busy.statusCode, 429);
     assert.equal((busy.json() as { error: { code: string } }).error.code, "SCAN_QUEUE_FULL");
@@ -363,7 +366,7 @@ test("a backend restart fails scans that were still running", async () => {
   const first = await buildApp({
     env,
     dbPath,
-    scanner: { processCollector: collector, executableCollector: null },
+    scanner: { processCollector: collector, executableCollector: null, emulatorDiscoveryCollector: null, emulatorFileCollector: null },
   });
   await first.app.ready();
   await first.scanner.persistence.createJob({
@@ -372,6 +375,7 @@ test("a backend restart fails scans that were still running", async () => {
     platform: "win32",
     scannerVersion: "mock-0.0.0",
     collectorProvenance: "mocked",
+    gameProfile: null,
     progress: null,
     checksAttempted: 0,
     checksCompleted: 0,
@@ -393,7 +397,7 @@ test("a backend restart fails scans that were still running", async () => {
   const second = await buildApp({
     env,
     dbPath,
-    scanner: { processCollector: collector, executableCollector: null },
+    scanner: { processCollector: collector, executableCollector: null, emulatorDiscoveryCollector: null, emulatorFileCollector: null },
   });
   await second.app.ready();
   try {
@@ -408,7 +412,7 @@ test("a backend restart fails scans that were still running", async () => {
 
 test("a POST with an unsupported content type gets a 415, not a masked 500", async () => {
   const context = await createTestApp({
-    scanner: { processCollector: MOCK_COLLECTOR(), executableCollector: null },
+    scanner: { processCollector: MOCK_COLLECTOR(), executableCollector: null, emulatorDiscoveryCollector: null, emulatorFileCollector: null },
   });
   try {
     const response = await context.app.inject({
@@ -427,7 +431,7 @@ test("a POST with an unsupported content type gets a 415, not a masked 500", asy
 
 test("scan endpoints are loopback-admin protected like the rest of the API", async () => {
   const context = await createTestApp({
-    scanner: { processCollector: MOCK_COLLECTOR(), executableCollector: null },
+    scanner: { processCollector: MOCK_COLLECTOR(), executableCollector: null, emulatorDiscoveryCollector: null, emulatorFileCollector: null },
   });
   try {
     const response = await context.app.inject({

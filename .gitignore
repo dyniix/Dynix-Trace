@@ -22,3 +22,8 @@ server/.data/
 # Logs
 logs/
 *.log
+
+# Local prompt/reference notes (not distributed product source)
+/final prompt.txt
+/sign up loading screen.txt
+desktop/installer/public/assets/aistudio/Paste_*

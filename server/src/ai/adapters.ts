@@ -406,15 +406,18 @@ async function sendTestMessage(
   fetchImpl: typeof fetch,
   timeoutMs: number,
   now: () => number,
+  signal?: AbortSignal,
 ): Promise<ReplyOutcome> {
   const started = Date.now();
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const combined = signal === undefined ? timeout : AbortSignal.any([timeout, signal]);
   try {
     const response = await fetchImpl(spec.url, {
       method: "POST",
       headers: { ...headers, "content-type": "application/json" },
       body: JSON.stringify(spec.payload),
       redirect: "error",
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: combined,
     });
     const latencyMs = Date.now() - started;
     if (response.status === 429) {
@@ -484,6 +487,7 @@ async function sendTestMessageWithRetries(
   maxRetries: number,
   provider: AiProviderId,
   deps: AiRetryDeps,
+  signal?: AbortSignal,
 ): Promise<{ outcome: ReplyOutcome; attempts: number; totalWaitMs: number }> {
   const sleep = deps.sleep ?? defaultSleep;
   const now = deps.now ?? Date.now;
@@ -499,7 +503,7 @@ async function sendTestMessageWithRetries(
 
   while (attempts < maxAttempts) {
     attempts += 1;
-    outcome = await sendTestMessage(spec, headers, fetchImpl, timeoutMs, now);
+    outcome = await sendTestMessage(spec, headers, fetchImpl, timeoutMs, now, signal);
     deps.log?.({
       event: "ai_attempt",
       provider,
@@ -882,4 +886,183 @@ export function getProviderAdapter(id: AiProviderId): AiProviderAdapter {
 
 export function listProviderInfos(): AiProviderInfo[] {
   return ADAPTER_INFOS.map((info) => ({ ...info }));
+}
+
+/* ------------------------------------------------------------------ *
+ * Phase 2D.1 — provider chat transport for evidence analysis
+ * ------------------------------------------------------------------ */
+
+export type AiChatRole = "system" | "user" | "assistant";
+
+export type AiChatMessage = {
+  role: AiChatRole;
+  content: string;
+};
+
+export type AiChatInput = {
+  provider: AiProviderId;
+  baseUrl: string;
+  model: string;
+  apiKey?: string | null;
+  timeoutMs?: number;
+  maxRetries?: number;
+  organizationId?: string | null;
+  messages: AiChatMessage[];
+  maxTokens?: number;
+  /** Optional cancellation signal (Phase 2D.4). */
+  signal?: AbortSignal;
+};
+
+export type AiChatResult = {
+  ok: boolean;
+  provider: AiProviderId;
+  model: string;
+  reply: string | null;
+  latencyMs: number;
+  attempts: number;
+  totalWaitMs: number;
+  error?: { code: string; message: string };
+  status?: AiOperationStatus;
+  retryAfterSeconds?: number;
+  rateLimitKind?: RateLimitKind;
+};
+
+export const MAX_ANALYSIS_TOKENS = 2400;
+
+/**
+ * Sends a bounded chat request through the already-configured provider.
+ *
+ * The transport reuses the existing authentication, timeout, retry and
+ * rate-limit handling: nothing here bypasses the provider configuration, the
+ * URL guard or the secret redaction rules.
+ */
+export async function sendProviderChat(
+  input: AiChatInput,
+  fetchImpl: typeof fetch,
+  deps: AiRetryDeps = {},
+): Promise<AiChatResult> {
+  const info = getProviderAdapter(input.provider);
+  const baseUrl = trimTrailingSlash(input.baseUrl);
+  const timeoutMs = clampTimeoutMs(input.timeoutMs);
+  const maxRetries = clampMaxRetries(input.maxRetries);
+  const model = input.model.trim();
+  const maxTokens = Math.min(
+    MAX_ANALYSIS_TOKENS,
+    Math.max(64, Math.round(input.maxTokens ?? MAX_ANALYSIS_TOKENS)),
+  );
+
+  const headers: Record<string, string> = { accept: "application/json" };
+  if (info.id === "anthropic") {
+    headers["anthropic-version"] = "2023-06-01";
+    if (input.apiKey) headers["x-api-key"] = input.apiKey;
+  } else if (input.apiKey) {
+    headers.authorization = `Bearer ${input.apiKey}`;
+  }
+  if (input.organizationId && (info.id === "openai" || info.id === "custom")) {
+    headers["openai-organization"] = input.organizationId;
+  }
+
+  const spec: ChatSpec =
+    info.id === "ollama"
+      ? {
+          url: `${baseUrl}/api/chat`,
+          payload: {
+            model,
+            messages: input.messages,
+            stream: false,
+            options: { num_predict: maxTokens },
+          },
+          extractReply: extractOllamaReply,
+        }
+      : info.id === "anthropic"
+        ? {
+            url: `${baseUrl}/messages`,
+            payload: {
+              model,
+              max_tokens: maxTokens,
+              messages: input.messages.filter((message) => message.role !== "system"),
+              system: input.messages
+                .filter((message) => message.role === "system")
+                .map((message) => message.content)
+                .join("\n\n"),
+            },
+            extractReply: extractAnthropicReply,
+          }
+        : {
+            url: `${baseUrl}/chat/completions`,
+            payload: {
+              model,
+              max_tokens: maxTokens,
+              temperature: 0,
+              stream: false,
+              messages: input.messages,
+            },
+            extractReply: extractOpenAiReply,
+          };
+
+  const { outcome, attempts, totalWaitMs } = await sendTestMessageWithRetries(
+    spec,
+    headers,
+    fetchImpl,
+    timeoutMs,
+    maxRetries,
+    info.id,
+    deps,
+    input.signal,
+  );
+
+  if (outcome.kind === "reply") {
+    return {
+      ok: true,
+      provider: info.id,
+      model,
+      reply: outcome.reply,
+      latencyMs: outcome.latencyMs,
+      attempts,
+      totalWaitMs,
+    };
+  }
+  if (outcome.kind === "rate-limit") {
+    const decision: RateLimitDecision = outcome.stop ?? {
+      action: "stop",
+      errorCode: "RATE_LIMITED",
+      status: "RATE_LIMIT_WAIT",
+    };
+    const info2 = rateLimitError(decision, outcome.info);
+    return {
+      ok: false,
+      provider: info.id,
+      model,
+      reply: null,
+      latencyMs: outcome.latencyMs,
+      attempts,
+      totalWaitMs,
+      error: info2.error,
+      status: info2.status,
+      retryAfterSeconds: info2.retryAfterSeconds,
+      rateLimitKind: outcome.info.kind,
+    };
+  }
+  if (outcome.kind === "http-error") {
+    return {
+      ok: false,
+      provider: info.id,
+      model,
+      reply: null,
+      latencyMs: outcome.latencyMs,
+      attempts,
+      totalWaitMs,
+      error: classifyChatStatus(outcome.status, model, outcome.bodyText),
+    };
+  }
+  return {
+    ok: false,
+    provider: info.id,
+    model,
+    reply: null,
+    latencyMs: outcome.latencyMs,
+    attempts,
+    totalWaitMs,
+    error: outcome.error,
+  };
 }
