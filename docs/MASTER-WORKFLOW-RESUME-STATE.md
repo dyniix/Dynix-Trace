@@ -563,3 +563,15 @@ Get-Content -LiteralPath $env:DYNIX_INSTALLER_SELF_TEST_OUT -Raw
 
 ### Changed files
 - Docs only: `docs/MASTER-WORKFLOW-RESUME-STATE.md`. Temp evidence at `%TEMP%\opencode\dynix-auth-check-20261227\` and `%TEMP%\opencode\dynix-auth-live-probe.mjs`.
+
+---
+
+## Remaining Release Blockers (2026-12-27)
+
+- **Authenticode signing**: no code-signing certificate in `Cert:\CurrentUser\My` or `Cert:\LocalMachine\My`. The rebuilt installer and embedded app remain `NotSigned`; public binary release stays held until a real Authenticode certificate signs both.
+- **Legal finalization**: legal suite remains `1.0.0-draft` in `desktop/installer/src/legal/legalDocuments.ts`; owner placeholders (`[LEGAL ENTITY NAME]`, `[JURISDICTION]`, `[CONTACT EMAIL]`, `[OFFICIAL WEBSITE]`, `[PHYSICAL / MAILING ADDRESS]`, `[DATA RETENTION SCHEDULE]`) and counsel review are still pending. No legal text was changed without owner/counsel input.
+- **Live OAuth browser round trip**: credentials, authorize redirects, state cookie, PKCE, and token-endpoint credential acceptance verified live; full Google/GitHub user consent callback still requires interactive browser sign-in.
+- **SMTP delivery**: no SMTP transport is implemented (`none|file` only); only the local dev outbox was verified. Needs transport implementation plus provider credentials.
+- **Trusted vendor baseline**: built-in catalog intentionally empty; no verified vendor reference supplied/imported.
+- **Genuine emulator hardware**: real BlueStacks 4/5 and MSI App Player 4/5 installations are absent on this machine; only the modified MSI-5-slot EveStacks `6.99.99.999` install exists (correctly classified `msi-5` / `VERSION_MISMATCH`).
+- Pre-existing unrelated notes: four old-schema report rows fail parsing (`scan-mvgj19j3-701b52`, `scan-mvgpippi-6d38b8`, `scan-mvgqeq0r-8df2a2`, `scan-mvgvgit0-c7f865`); orphan temp dir `%TEMP%\dynix-installer-selftest-XSq3Rp` remains locked.
