@@ -170,7 +170,7 @@ export const AUTH_ERROR_MESSAGES: Record<string, string> = {
   oauth_email_unavailable:
     "GitHub did not provide a verified email address. Make a verified email primary and try again.",
   account_link_required:
-    "An account with this email already exists. Sign in with your password instead.",
+    "An account with this email already exists, but the provider email could not be verified. Sign in with your password instead.",
   invalid_callback: "The sign-in callback was not valid. Try again.",
   server_error: "The sign-in could not be completed. Try again.",
 };

@@ -646,16 +646,68 @@ describe("OAuth providers", () => {
     assert.equal((githubUser.json().user as { id: string }).id, googleUserId);
   });
 
-  it("does not merge a Google login into a local account with the same email", async () => {
+  it("links a verified Google identity to an existing local password account with the same email", async () => {
     const ctx = await app({
       env: GOOGLE_ENV,
       fetchImpl: googleFetch(),
       auth: {
         verifyGoogleIdToken: async () => ({
-          subject: "google-subject-conflict",
+          subject: "google-subject-local-link",
           email: "user@example.com",
           emailVerified: true,
-          name: "Conflict",
+          name: "Linked User",
+          picture: null,
+        }),
+      },
+    });
+    const registered = await ctx.app.inject({
+      method: "POST",
+      url: "/api/auth/register",
+      payload: verifiedUser,
+    });
+    assert.equal(registered.statusCode, 201);
+    const registeredId = (registered.json().user as { id: string }).id;
+
+    const start = stateFromStart(
+      await ctx.app.inject({ method: "GET", url: "/api/auth/google/start" }),
+    );
+    const callback = await ctx.app.inject({
+      method: "GET",
+      url: `/api/auth/google/callback?code=code-3&state=${start.state}`,
+      cookies: { dynix_oauth_state: start.state },
+    });
+    assert.equal(callback.headers.location, "http://127.0.0.1:5175/?auth=success");
+    const me = await ctx.app.inject({
+      method: "GET",
+      url: "/api/auth/me",
+      cookies: { dynix_session: sessionCookie(callback) },
+    });
+    assert.equal(me.statusCode, 200);
+    const user = me.json().user as { id: string; email: string; hasPassword: boolean };
+    assert.equal(user.id, registeredId);
+    assert.equal(user.email, "user@example.com");
+    assert.equal(user.hasPassword, true);
+
+    // The local password keeps working and resolves to the same linked account.
+    const passwordLogin = await ctx.app.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      payload: verifiedUser,
+    });
+    assert.equal(passwordLogin.statusCode, 200);
+    assert.equal((passwordLogin.json().user as { id: string }).id, registeredId);
+  });
+
+  it("does not link an unverified Google email to an existing local account", async () => {
+    const ctx = await app({
+      env: GOOGLE_ENV,
+      fetchImpl: googleFetch(),
+      auth: {
+        verifyGoogleIdToken: async () => ({
+          subject: "google-subject-unverified",
+          email: "user@example.com",
+          emailVerified: false,
+          name: "Unverified",
           picture: null,
         }),
       },
@@ -672,7 +724,7 @@ describe("OAuth providers", () => {
     );
     const callback = await ctx.app.inject({
       method: "GET",
-      url: `/api/auth/google/callback?code=code-3&state=${start.state}`,
+      url: `/api/auth/google/callback?code=code-4&state=${start.state}`,
       cookies: { dynix_oauth_state: start.state },
     });
     assert.match(String(callback.headers.location), /auth_error=account_link_required/);
@@ -800,7 +852,7 @@ describe("OAuth providers", () => {
         verifyGoogleIdToken: async () => ({
           subject: "google-conflict",
           email: "user@example.com",
-          emailVerified: true,
+          emailVerified: false,
           name: "Conflict",
           picture: null,
         }),

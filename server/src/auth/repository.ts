@@ -159,20 +159,6 @@ export function findIdentity(
   };
 }
 
-/**
- * True when the account already owns at least one verified provider identity.
- * Only such accounts may be linked to another verified provider automatically.
- * Password accounts stay behind the explicit-link requirement.
- */
-export function hasVerifiedOAuthIdentity(db: DatabaseSync, userId: string): boolean {
-  const row = db
-    .prepare(
-      "SELECT 1 AS found FROM oauth_identities WHERE user_id = ? AND email_verified = 1 LIMIT 1",
-    )
-    .get(userId);
-  return row !== undefined;
-}
-
 export function createIdentity(
   db: DatabaseSync,
   input: {

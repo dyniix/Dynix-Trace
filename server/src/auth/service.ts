@@ -7,7 +7,6 @@ import {
   findIdentity,
   findUserByEmail,
   findUserById,
-  hasVerifiedOAuthIdentity,
   insertAuthToken,
   invalidateAuthTokens,
   normalizeEmail,
@@ -167,10 +166,12 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
   /**
    * Shared account resolution for both OAuth providers.
    *
-   * A provider identity is matched on the provider's stable subject id, never
-   * on the email address. An existing local account with the same email is
-   * *not* merged automatically: the caller is told that an explicit linking
-   * step is required.
+   * A provider identity is matched on the provider's stable subject id first.
+   * When no identity exists, a provider-verified email may link to an existing
+   * account with the same verified address, including a local password
+   * account. This is safe because Google and GitHub have both proven control
+   * of that address before this function runs; unverified provider emails
+   * never link and keep returning ACCOUNT_LINK_REQUIRED.
    */
   async function finishOAuth(
     provider: "google" | "github",
@@ -195,21 +196,18 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
       }
       const existingUser = findUserByEmail(db, profile.email);
       if (existingUser !== null) {
-        // A verified provider email may add a second provider to an account
-        // that is already verified and provider-backed. This makes Google and
-        // GitHub with the same verified address the same account. Password
-        // accounts are deliberately excluded: local registration has no email
-        // proof, so automatic linking would let a provider take it over.
+        // A provider-verified email links to the existing account with the
+        // same address: Google and GitHub both require a verified email before
+        // reaching here. This keeps a local password account, its scans and
+        // its history intact when the owner later signs in with Google or
+        // GitHub. Unverified provider emails must never take over an account.
         const canLink =
-          profile.emailVerified &&
-          existingUser.emailVerifiedAt !== null &&
-          existingUser.passwordHash === null &&
-          hasVerifiedOAuthIdentity(db, existingUser.id);
+          profile.emailVerified && existingUser.emailVerifiedAt !== null;
         if (!canLink) {
           throw new AppError(
             "ACCOUNT_LINK_REQUIRED",
             409,
-            "An account with this email already exists. Sign in with your password first, then link this provider.",
+            "An account with this email already exists, but the provider email could not be verified. Sign in with your password instead.",
           );
         }
         createIdentity(db, {

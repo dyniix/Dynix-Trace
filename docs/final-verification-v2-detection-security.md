@@ -95,7 +95,7 @@ application. Verified in code and tests:
 | Session storage | 32-byte random token in an `HttpOnly`, `SameSite=Lax` cookie; only `SHA-256(token)` stored; rotation on every login; new token on reset. |
 | Tokens | Password reset 1 h, OAuth state 10 min; all single-use via atomic `UPDATE ? RETURNING`; no token is logged or returned in any response. Email verification was removed by product decision (local app, no cloud mail). |
 | OAuth | Google: PKCE S256 + nonce + JWKS signature verification, issuer/audience/`email_verified` enforced. GitHub: verified primary email required. State is both hashed server-side and cookie-bound. |
-| Account linking | An OAuth identity is never merged into a local account by email; `ACCOUNT_LINK_REQUIRED` is returned instead. |
+| Account linking | A provider-verified OAuth email links to the existing account with the same verified email, including a local password account (same user id and history); an unverified provider email returns `ACCOUNT_LINK_REQUIRED`. (Updated 2026-12-27, see final verification report §21.) |
 | Enumeration | Register/forgot return generic results; login is generic for wrong password and unknown email. |
 | Brute force | 10 failures per 15 minutes per email+IP for login, registration and reset (429 tested). |
 | CSRF | State-changing routes accept JSON only, cookies are `SameSite=Lax`, and CORS is restricted to the configured dev origins; OAuth callbacks additionally require the state cookie. |

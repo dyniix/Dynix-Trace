@@ -50,8 +50,10 @@ browser ── HttpOnly cookie ──▶ Fastify (127.0.0.1:3001)
   with `createRemoteJWKSet` / `jwtVerify` (issuer, audience, `email_verified`).
 - GitHub: numeric account id is the subject; the email must come from
   `/user/emails` with `verified: true`.
-- An OAuth identity is never merged into an existing local account by email;
-  the client receives `ACCOUNT_LINK_REQUIRED` (409) with no session.
+- A provider-verified OAuth email links to an existing account with the same
+  verified email, including a local password account; the same user id and
+  history are kept. An unverified provider email is never linked and receives
+  `ACCOUNT_LINK_REQUIRED` (409) with no session.
 
 ## Endpoints
 

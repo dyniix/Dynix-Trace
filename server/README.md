@@ -737,8 +737,11 @@ leaked values).
   every login; `SameSite=Lax`, `HttpOnly`, `Secure` in production.
 - Login/registration/reset limit: 10 attempts per 15 minutes per email+IP.
 - OAuth state rows expire after 10 minutes and are single-use.
-- An OAuth identity is never merged into an existing local account by email;
-  the client receives `ACCOUNT_LINK_REQUIRED` instead.
+- A provider-verified OAuth email (Google `email_verified`, GitHub verified
+  primary email) links to an existing account with the same verified email,
+  including a local password account, so Google/GitHub sign-in keeps the same
+  user id and history. Unverified provider emails never link and receive
+  `ACCOUNT_LINK_REQUIRED` instead.
 - Local password accounts have no verification gate. `ensureAuthSchema` stamps
   `email_verified_at = COALESCE(created_at, updated_at)` on any legacy local
   row that still had `NULL`; Google/GitHub accounts and their provider-verified

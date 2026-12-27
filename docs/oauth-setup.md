@@ -70,9 +70,9 @@ GITHUB_CALLBACK_URL=http://127.0.0.1:3001/api/auth/github/callback
 GitHub is plain OAuth 2.0 (no OIDC/PKCE in this implementation). The account is
 identified by the stable numeric GitHub user id; the email must come from
 `/user/emails` with `verified: true` and be primary (or the first verified
-entry). A public profile email alone is never trusted, and an OAuth login is
-never auto-merged into an existing local password account with the same email —
-that returns `ACCOUNT_LINK_REQUIRED`.
+entry). A public profile email alone is never trusted. A verified GitHub email
+links to an existing account with the same verified email (including a local
+password account), while an unverified email returns `ACCOUNT_LINK_REQUIRED`.
 
 ## C. Environment variables
 
@@ -131,7 +131,7 @@ never returns client IDs, secrets or tokens.
 | `oauth_email_unavailable` | GitHub returned no verified primary email. Verify an email on GitHub, make it primary, retry. |
 | `oauth_invalid_id_token` | Google token failed signature/issuer/audience/nonce checks (clock skew, wrong client ID, or tampering). |
 | `access_denied` | Consent was cancelled, or the provider returned `error`. |
-| `account_link_required` | A local password account already uses that email. Sign in with the password first (automatic linking is intentionally not done). |
+| `account_link_required` | An existing account already uses that email, but the provider did not confirm a verified email address. Sign in with the password instead. |
 | `invalid_callback` | Malformed callback query (missing `code`/`state`). |
 | `oauth_failed` / `server_error` | Provider token/API call failed or the server hit an unexpected error; check the backend log. |
 
