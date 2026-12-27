@@ -67,6 +67,7 @@ test("path classification separates temp, user-writable, system and other locati
     systemRoot: PATHS.systemRoot ?? null,
     userProfile: PATHS.userProfile ?? null,
     tempRoots: PATHS.tempRoots ?? [],
+    excludedExecutablePaths: PATHS.excludedExecutablePaths ?? [],
   };
   assert.equal(
     classifyExecutablePath("C:\\Users\\tester\\AppData\\Local\\Temp\\a.exe", resolved),
@@ -219,6 +220,60 @@ test("R3 does not double-report temp executables already flagged by R2", () => {
   const rules = createDefaultFindingRules(PATHS);
   const allDrafts = rules.flatMap((rule) => evaluate(rule as never, processes));
   assert.equal(allDrafts.length, 1);
+});
+
+// ── self-exclusion ──
+
+test("default rules exclude DYNIX TRACE's own executable path", () => {
+  const selfPath = "C:\\Users\\tester\\AppData\\Local\\Programs\\DYNIX TRACE\\DYNIX TRACE.exe";
+  const options: PathOptions = {
+    ...PATHS,
+    excludedExecutablePaths: [selfPath.replace(/\\/g, "/").toUpperCase()],
+  };
+  const processes = [
+    evidenceFor({
+      processId: 60,
+      processName: "DYNIX TRACE.exe",
+      path: selfPath,
+      signature: { status: "UNSIGNED" },
+    }),
+    evidenceFor({
+      processId: 61,
+      processName: "other.exe",
+      path: "C:\\Users\\tester\\AppData\\Local\\Programs\\other\\other.exe",
+      signature: { status: "UNSIGNED" },
+    }),
+  ];
+  const drafts = createDefaultFindingRules(options).flatMap((rule) =>
+    evaluate(rule as never, processes),
+  );
+  assert.equal(drafts.length, 1);
+  assert.match(drafts[0]!.title, /other\.exe/);
+  assert.equal(drafts.some((draft) => draft.title.includes("DYNIX TRACE.exe")), false);
+});
+
+test("self-exclusion also suppresses temp-location findings for the excluded path", () => {
+  const selfPath = "C:\\Users\\tester\\AppData\\Local\\Temp\\DYNIX TRACE.exe";
+  const options: PathOptions = { ...PATHS, excludedExecutablePaths: [selfPath] };
+  const processes = [
+    evidenceFor({
+      processId: 62,
+      processName: "DYNIX TRACE.exe",
+      path: selfPath,
+      signature: { status: "VALID" },
+    }),
+    evidenceFor({
+      processId: 63,
+      processName: "other.exe",
+      path: selfPath.replace("DYNIX TRACE.exe", "other.exe"),
+      signature: { status: "VALID" },
+    }),
+  ];
+  const drafts = createDefaultFindingRules(options).flatMap((rule) =>
+    evaluate(rule as never, processes),
+  );
+  assert.equal(drafts.length, 1);
+  assert.match(drafts[0]!.title, /other\.exe/);
 });
 
 // ── risk score ──

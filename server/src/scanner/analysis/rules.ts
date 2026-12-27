@@ -13,16 +13,38 @@ export type PathOptions = {
   systemRoot?: string;
   userProfile?: string;
   tempRoots?: string[];
+  /**
+   * Executables owned by the scanner itself (for example DYNIX TRACE.exe in
+   * its per-user install directory). They are never evaluated by path rules.
+   */
+  excludedExecutablePaths?: string[];
 };
 
 export type ResolvedPathOptions = {
   systemRoot: string | null;
   userProfile: string | null;
   tempRoots: string[];
+  excludedExecutablePaths: string[];
 };
 
 function normalizePath(value: string): string {
   return value.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
+}
+
+export function isExcludedExecutablePath(
+  rawPath: string,
+  options: ResolvedPathOptions,
+): boolean {
+  const path = normalizePath(rawPath);
+  if (path.length === 0) {
+    return false;
+  }
+  for (const excluded of options.excludedExecutablePaths) {
+    if (path === normalizePath(excluded)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -43,7 +65,10 @@ export function resolvePathOptions(options: PathOptions): ResolvedPathOptions {
     process.env.TMP ?? null,
     `${systemRoot}\\Temp`,
   ].filter((root): root is string => typeof root === "string" && root.length > 0);
-  return { systemRoot, userProfile, tempRoots: explicitTempRoots };
+  const excludedExecutablePaths = (options.excludedExecutablePaths ?? []).filter(
+    (value): value is string => typeof value === "string" && value.trim().length > 0,
+  );
+  return { systemRoot, userProfile, tempRoots: explicitTempRoots, excludedExecutablePaths };
 }
 
 function isUnder(normalizedPath: string, root: string | null): boolean {
@@ -209,10 +234,12 @@ export function createMasqueradingBinaryRule(options: PathOptions = {}): Finding
       const drafts: FindingDraft[] = [];
       const groups = groupByExecutablePath(processes, (process) => {
         const name = observedString(process.processName.value)?.toLowerCase() ?? null;
+        const path = observedString(process.executablePath.value);
         return (
           name !== null &&
           SYSTEM_BINARY_NAMES.includes(name) &&
-          observedString(process.executablePath.value) !== null
+          path !== null &&
+          !isExcludedExecutablePath(path, resolved)
         );
       });
       for (const group of groups) {
@@ -274,7 +301,7 @@ export function createUnsignedUserLocationRule(options: PathOptions = {}): Findi
           return false;
         }
         const path = observedString(process.executablePath.value);
-        if (path === null) {
+        if (path === null || isExcludedExecutablePath(path, resolved)) {
           return false;
         }
         const locationClass = classifyExecutablePath(path, resolved);
@@ -332,7 +359,7 @@ export function createTempLocationRule(options: PathOptions = {}): FindingRule {
       const drafts: FindingDraft[] = [];
       const groups = groupByExecutablePath(processes, (process) => {
         const path = observedString(process.executablePath.value);
-        if (path === null) {
+        if (path === null || isExcludedExecutablePath(path, resolved)) {
           return false;
         }
         const status = process.executable?.signature.status;

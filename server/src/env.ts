@@ -1,4 +1,4 @@
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import type { EmailProviderName } from "./auth/email.ts";
 import { isMailboxAddress, type SmtpConfig } from "./auth/smtp.ts";
 
@@ -39,6 +39,11 @@ export type ServerEnv = {
   allowLocalAi: boolean;
   maxConcurrentScans: number;
   maxQueuedScans: number;
+  /**
+   * Paths of DYNIX TRACE's own executables. Path-based findings skip these so
+   * the installed application never flags itself as an unsigned binary.
+   */
+  excludedExecutablePaths: string[];
   auth: AuthEnv;
 };
 
@@ -116,6 +121,18 @@ export function readEnv(
     );
   }
 
+  const excludedExecutablePaths = new Set<string>();
+  const configuredSelf = source.DYNIX_TRACE_SELF_EXECUTABLE?.trim();
+  if (configuredSelf) {
+    excludedExecutablePaths.add(resolve(baseDir, configuredSelf).toLowerCase());
+  }
+  // The packaged backend runs inside DYNIX TRACE.exe (ELECTRON_RUN_AS_NODE=1);
+  // recognizing its own file name keeps self-exclusion working even if the
+  // host did not pass the explicit environment variable.
+  if (basename(process.execPath).toLowerCase() === "dynix trace.exe") {
+    excludedExecutablePaths.add(resolve(process.execPath).toLowerCase());
+  }
+
   return {
     host,
     port,
@@ -131,6 +148,7 @@ export function readEnv(
     allowLocalAi: (source.DYNIX_ALLOW_LOCAL_AI ?? "false").trim().toLowerCase() === "true",
     maxConcurrentScans,
     maxQueuedScans,
+    excludedExecutablePaths: [...excludedExecutablePaths],
     auth: readAuthEnv(source, configuredOrigins.length > 0 ? configuredOrigins : DEFAULT_CORS_ORIGINS),
   };
 }

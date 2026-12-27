@@ -189,6 +189,7 @@ function buildBackendEnv({ port, appOrigin }) {
     DYNIX_AI_CONFIG_LOCKED: 'true',
     DYNIX_MAX_CONCURRENT_SCANS: '1',
     DYNIX_MAX_QUEUED_SCANS: '5',
+    ...(app.isPackaged ? { DYNIX_TRACE_SELF_EXECUTABLE: process.execPath } : {}),
     ...bundledOAuthEnv(port),
   };
 }

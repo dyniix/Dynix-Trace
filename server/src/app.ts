@@ -186,7 +186,9 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     baselineProvider,
     securityCollector,
     startupCollector,
-    rules: createDefaultFindingRules(),
+    rules: createDefaultFindingRules({
+      excludedExecutablePaths: env.excludedExecutablePaths,
+    }),
     platform: process.platform,
     maxConcurrentScans: env.maxConcurrentScans,
     maxQueuedScans: env.maxQueuedScans,
