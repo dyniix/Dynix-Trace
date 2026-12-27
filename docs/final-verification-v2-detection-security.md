@@ -84,7 +84,7 @@ product itself, not only in the documentation.
 
 ---
 
-## Resume addendum — 2026-10-21 (Phase 6 authentication security review)
+## Resume addendum ï¿½ 2026-10-21 (Phase 6 authentication security review)
 
 The Phase 6 auth layer was reviewed against the same rules as the rest of the
 application. Verified in code and tests:
@@ -112,3 +112,9 @@ Remaining risks (disclosed, not hidden):
   `AUTH_ENFORCE_SESSIONS` gates the API without multi-tenant isolation.
 - No rate limiting at the network layer; the in-process limiter is per server
   instance, which matches the single-process local deployment.
+
+**Update (2026-12-27):** the SMTP transport now ships
+(`server/src/auth/smtp.ts`; live probe handshake verified, real mailbox delivery
+still awaits provider credentials) and live Google and GitHub OAuth consent
+round trips were verified in an isolated temp DB â€” see
+`DYNIX-TRACE-FINAL-VERIFICATION-REPORT.md` section 16.

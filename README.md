@@ -236,12 +236,14 @@ technical detail and API table.
 - **Legal documents:** setup-wizard legal copy is a draft
   (`LEGAL_DOCUMENT_SUITE_VERSION = '1.0.0-draft'`) with entity, jurisdiction,
   contact, address, date and license placeholders awaiting counsel review.
-- **Not live-verified here:** Google/GitHub OAuth round trips (no credentials
-  committed), live SMTP delivery with valid provider credentials (the transport
-  ships, is tested against a local mock server, and its STARTTLS / implicit TLS
-  and AUTH-rejection paths were verified against live Gmail, Outlook and Zoho
-  submission endpoints with a probe address; no real mailbox is configured) and
-  a verified vendor hash baseline (none exists in the repo; comparisons stay
+- **Live OAuth / SMTP verification:** Google and GitHub OAuth consent round
+  trips were verified end to end on 2026-12-27 in an isolated temporary DB with
+  real provider credentials (not committed). Live SMTP delivery to a real
+  mailbox still awaits valid provider credentials (the transport ships, is
+  tested against a local mock server, and its STARTTLS / implicit TLS and
+  AUTH-rejection paths were verified against live Gmail, Outlook and Zoho
+  submission endpoints with a probe address). Not live-verified: a verified
+  vendor hash baseline (none exists in the repo; comparisons stay
   informational); genuine live installations of all four supported emulator
   families also remain unverified (only the owner's MSI 5-family EveStacks
   install exists on this machine). Discovery recognises the real-world

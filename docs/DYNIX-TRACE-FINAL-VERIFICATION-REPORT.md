@@ -1,6 +1,6 @@
 # DYNIX TRACE — Final Verification Report (V1–V4)
 
-Date: 2026-10-21 (base V1-V4 report); desktop addendum 2026-12-26; four-family emulator addendum 2026-12-27
+Date: 2026-10-21 (base V1-V4 report); desktop addendum 2026-12-26; four-family emulator, live OAuth and live SMTP-handshake addenda 2026-12-27
 Repository: `dyniix/Dynix-Trace` (public)
 Branch `main` · Base verified commit `87c441d` · desktop release work published in the public source commit under the MIT License
 
@@ -82,10 +82,11 @@ separately above; mocked provider paths are never described as live.
   (`6AC685A5…BD305B`).
 - Real authentication smoke test executed against the live backend on
   loopback (see section 4).
-- **Not executed:** a real Google or GitHub authorization round trip (no client
-  credentials in this environment) and real email delivery (no SMTP transport).
-  Both are covered only by injected/fixture tests and are marked as such in the
-  product and docs.
+- **Live OAuth (2026-12-27):** real Google and GitHub browser consent round
+  trips executed end to end in an isolated temp DB — see section 16.
+- **Still not executed:** live password-reset delivery to a real mailbox (SMTP
+  transport exists and was handshaked live with a probe address; valid provider
+  credentials are still required).
 
 ## 6. Security findings and remaining risks
 
@@ -98,9 +99,10 @@ separately above; mocked provider paths are never described as live.
 - The backend still binds `127.0.0.1`; the loopback admin guard is unchanged.
 - `AUTH_ENFORCE_SESSIONS` defaults to on in production and off for the local
   desktop workflow, so existing local usage is unchanged unless enabled.
-- Residual risks: no SMTP transport, no live OAuth verification in this
-  environment, no per-scan ownership authorization, and the in-process rate
-  limiter is per server instance.
+- Residual risks: live mailbox SMTP delivery is not yet verified (transport
+  exists, probe handshake only), no per-scan ownership authorization, and the
+  in-process rate limiter is per server instance. Live Google/GitHub OAuth was
+  verified on 2026-12-27 (section 16).
 - The frontend bundle contains no key; a leak scan of source and archive found
   no secret-shaped strings.
 
@@ -127,8 +129,8 @@ The native Windows desktop app + setup package were built and self-tested on
 5. Provider rate/payload limits are real and handled honestly.
 6. No browser-E2E harness; this session used a headless render check plus
    component tests, not a scripted multi-page E2E suite.
-7. Google/GitHub live login and real email delivery are unverified in this
-   environment.
+7. Real SMTP mailbox delivery is unverified (provider credentials required);
+   live Google and GitHub OAuth sign-in was verified on 2026-12-27 (section 16).
 8. Sessions identify users but scans are not ownership-scoped.
 
 ## 9. Remaining blockers
@@ -136,8 +138,10 @@ The native Windows desktop app + setup package were built and self-tested on
 None for a controlled demo. For public distribution, an Authenticode
 code-signing certificate is required (the setup and app executables are
 unsigned) and the draft legal documents must be completed and reviewed by
-counsel. Three external prerequisites remain for a limited release: real
-OAuth credentials, an SMTP transport, and a trusted vendor baseline.
+counsel. Remaining external prerequisites for a limited release: live SMTP
+provider credentials (transport implemented, live probe handshake only) and a
+trusted vendor baseline. Live Google/GitHub OAuth round trips are verified
+(2026-12-27, isolated temp DB).
 
 ## 10. Is the deterministic product independent of the AI?
 
@@ -154,13 +158,14 @@ local workflow unchanged.
 
 The complete workflow runs end to end on a real Windows machine with real
 evidence, the AI chain is live, bounded, isolated and advisory, authentication
-is implemented with tested security controls, the suites are green (595 server
-/ 143 frontend), typechecks and the production build are clean, and every
-unverified area is disclosed.
+is implemented with tested security controls, the suites are green (latest 631
+server tests / 158 frontend tests; sections 14-16), typechecks and the
+production build are clean, and every unverified area is disclosed.
 
-*Not* "READY FOR LIMITED RELEASE": live OAuth and email delivery have not been
-exercised, no trusted vendor baseline exists, the 5.4 emulator path is not
-tested on real hardware, and there is no browser-E2E suite.
+*Not* "READY FOR LIMITED RELEASE": live SMTP mailbox delivery has not been
+exercised (no provider credentials), no trusted vendor baseline exists, genuine
+BlueStacks 4/5 and MSI App Player 4 installations are not tested on real
+hardware, and there is no committed browser-E2E suite.
 
 The native Windows setup + installed app are packaged and self-test verified
 as an **unsigned controlled-demo build** (section 13). They are not
@@ -265,7 +270,8 @@ test-isolation/resource-contention weakness, not a confirmed product regression.
 - No trusted vendor baseline exists, so hashes remain informational.
 - BlueStacks 4 was not detected on this machine; its path remains covered by
   fixtures, not live hardware.
-- Live Google/GitHub OAuth and real email delivery remain unverified.
+- Live Google/GitHub OAuth round trips were verified later on 2026-12-27
+  (section 16); real SMTP mailbox delivery remains unverified.
 - Source-level and automated verification are complete for this pass.
 
 **Verdict: VERIFIED FOR CONTROLLED DEMO WITH DISCLOSED SCOPE LIMITS.** The
@@ -524,8 +530,10 @@ collectors actually observed.
   (`LEGAL_DOCUMENT_SUITE_VERSION = '1.0.0-draft'`, marked
   "Draft - Counsel Review Required"); entity, jurisdiction, contact, address,
   date and license placeholders remain for legal counsel to complete.
-- **Not live-verified here:** Google/GitHub OAuth round trips, SMTP delivery,
-  a trusted vendor baseline and actual emulator 4.x/5.x hardware.
+- **Live-verified 2026-12-27:** Google and GitHub OAuth round trips (isolated
+  temp DB; section 16) and the SMTP transport's live provider handshake.
+- **Not live-verified here:** real SMTP mailbox delivery, a trusted vendor
+  baseline and actual emulator 4.x/5.x hardware.
 - **Final rebuild verified:** the 15:59 final build passed the packaged setup
   self-test (24/24 + embedded app 22/22), interactive E2E (`ok: true`, 21 steps,
   70.2 s) and Electron Docs/Evidence UI harness; earlier attempts had failed
@@ -626,3 +634,12 @@ version match) was replaced with four major-line families:
   absent on this machine, so these aliases are snapshot/fixture-verified, not
   live-install-verified. Controlled demo: acceptable. Public "all four families"
   claim: recommend scanning one genuine installer per missing family.
+
+## 16. Live Google + GitHub OAuth verification (2026-12-27)
+
+- Isolated temp backend (`PORT=3001`, `DATA_DIR=%TEMP%\opencode\dynix-live-auth-20261227`, fresh temp SQLite) + Vite frontend (`127.0.0.1:5175`), loading the real Google/GitHub client credentials from `server/.env` (values never printed). Real `server/.data/dynix-trace.sqlite` and its identities were untouched.
+- `GET /api/auth/providers` -> `{"google":true,"github":true,"email":true,"emailDelivery":"file"}`.
+- **Google:** full browser consent returned to `/api/auth/google/callback` (302, 779 ms); `/api/auth/me` 200. Temp DB user `dynixprime@gmail.com` with `email_verified_at`; `oauth_identities` provider `google`, `email_verified=1`; session unrevoked, expires 2027-01-26.
+- **GitHub:** full browser consent returned to `/api/auth/github/callback` (302, 1581 ms); `/api/auth/me` 200 and a frontend-origin browser fetch returned `playwithnik11@gmail.com`. Temp DB user `playwithnik11@gmail.com` with `email_verified_at`; `oauth_identities` provider `github`, `email_verified=1`; OAuth state consumed at 08:55:10.621Z; session unrevoked, expires 2027-01-26.
+- Temp servers and tabs were closed and the temp DB directory removed after capture; no secrets, authorization codes, tokens or cookies were printed or committed.
+- Still unverified: delivery to a real mailbox with valid SMTP credentials (transport implemented; probe handshake `535` verified on Gmail/Outlook/Zoho endpoints), per-scan ownership, trusted vendor baseline, genuine BlueStacks 4/5 and MSI App Player 4 installs, Authenticode signing and final legal inputs.

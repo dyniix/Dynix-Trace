@@ -1,8 +1,9 @@
 # Phase 6A–6E — Real authentication
 
 Status: **implemented and tested against fakes and a local mock SMTP server;
-live SMTP provider handshake verified with a probe address (no real mailbox
-delivered); full interactive OAuth consent not executed here**.
+live Google and GitHub OAuth consent round trips verified in an isolated temp
+database on 2026-12-27; live SMTP provider handshake verified with a probe
+address (no real mailbox delivered)**.
 
 Email verification was **removed by product decision**: DYNIX TRACE is a local
 desktop-style app with no cloud mail service, so a password account is usable
@@ -98,7 +99,7 @@ GitHub: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_CALLBACK_URL`
 
 ## Test evidence
 
-- `server`: 629 tests, 628 passed, 1 skipped on this host (`npm test`),
+- `server`: 631 tests, 630 passed, 1 skipped on this host (`npm test`),
   including `tests/auth.test.ts` (19): hashing, register/duplicate/validation
   with immediate `emailVerified: true` on register/login/`/me` and an empty
   outbox, legacy local-account backfill, generic login errors, reset + replay +
@@ -113,9 +114,30 @@ GitHub: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_CALLBACK_URL`
 - Manual smoke against the real backend: register → login → `/me` → enforced
   `/api/scans` 401/200 → logout → `/me` 401.
 
+## Live verification (2026-12-27)
+
+- Environment: isolated backend on `127.0.0.1:3001` with
+  `DATA_DIR=%TEMP%\opencode\dynix-live-auth-20261227` (fresh temp SQLite) and
+  the Vite frontend on `127.0.0.1:5175`; real Google/GitHub client credentials
+  came from `server/.env` (never printed). The real
+  `server/.data/dynix-trace.sqlite` was untouched.
+- `GET /api/auth/providers` returned
+  `{"google":true,"github":true,"email":true,"emailDelivery":"file"}`.
+- Google: full browser consent -> `/api/auth/google/callback` 302 (779 ms) ->
+  `/api/auth/me` 200. Temp DB: user `dynixprime@gmail.com` (`email_verified_at`
+  set), OAuth identity provider `google`, `email_verified=1`; session expires
+  2027-01-26. The single-use state was consumed by the callback.
+- GitHub: full browser consent -> `/api/auth/github/callback` 302 (1581 ms) ->
+  `/api/auth/me` 200; a browser fetch from the frontend origin returned
+  `playwithnik11@gmail.com`. Temp DB: user `playwithnik11@gmail.com`
+  (`email_verified_at` set), OAuth identity provider `github`,
+  `email_verified=1`; OAuth state consumed at 08:55:10.621Z; session expires
+  2027-01-26.
+- Temp servers, tabs and temp DB were removed after capture. No secrets,
+  authorization codes, tokens or cookies were printed or committed.
+
 ## Not verified (stated, not simulated)
 
-- Real Google and GitHub authorization round trips.
 - Live delivery with valid provider credentials: the SMTP transport ships and
   is covered against a local mock submission server (`server/tests/smtp.test.ts`);
   live STARTTLS (`smtp.gmail.com:587`, `smtp-mail.outlook.com:587`,

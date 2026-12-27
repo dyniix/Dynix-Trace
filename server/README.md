@@ -689,6 +689,11 @@ Both callbacks redirect to `APP_ORIGIN/?auth=success` or
 `APP_ORIGIN/?auth_error=<code>`; the SPA turns that into a notice and strips
 the query string.
 
+Live Google and GitHub OAuth consent round trips were verified on 2026-12-27 in
+an isolated temp DB with the configured provider credentials: both callbacks
+returned 302, `/api/auth/me` returned 200, both temp users and OAuth identities
+were created with `email_verified=1`, and both sessions were issued.
+
 ### Email delivery
 
 Local password accounts need no email verification at all: registration
@@ -735,7 +740,7 @@ Actual delivery still needs a real provider account's credentials.
 ## Tests
 
 ```powershell
-npm test        # node:test - 629 tests (628 passed, 1 skipped on this host)
+npm test        # node:test - 631 tests (630 passed, 1 skipped on this host)
 npm run typecheck
 ```
 
