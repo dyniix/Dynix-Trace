@@ -23,7 +23,7 @@
  *                 uninstall registry entry and (optionally) local data
  */
 
-const { app, BrowserWindow, Menu, dialog, ipcMain, session } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, session, shell } = require('electron');
 const { spawn, spawnSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -371,7 +371,16 @@ ipcMain.on('dynix:runtime-config', (event) => {
       : { apiBaseUrl: '', desktop: true, platform: process.platform };
 });
 
-let oauthPopup = null;
+let oauthPollTimer = null;
+let oauthAttempt = 0;
+
+function cancelOAuthPolling() {
+  oauthAttempt += 1;
+  if (oauthPollTimer !== null) {
+    clearTimeout(oauthPollTimer);
+    oauthPollTimer = null;
+  }
+}
 
 function oauthStartTarget(targetUrl) {
   if (!backendHandle) return null;
@@ -386,89 +395,101 @@ function oauthStartTarget(targetUrl) {
   }
 }
 
-function isAllowedOAuthNavigation(targetUrl, backendOrigin, appOrigin) {
-  try {
-    const url = new URL(targetUrl);
-    if (url.origin === backendOrigin || url.origin === appOrigin) return true;
-    if (url.protocol !== 'https:') return false;
-    return (
-      url.hostname === 'accounts.google.com' ||
-      url.hostname === 'accounts.googleusercontent.com' ||
-      url.hostname === 'github.com' ||
-      url.hostname === 'githubusercontent.com'
-    );
-  } catch {
-    return false;
-  }
-}
-
 /**
- * Google and GitHub refuse sign-in inside a plain Electron window, so OAuth
- * runs in a sandboxed child window that sends a standard Chrome user agent
- * and shares the default session cookie jar. The provider callback lands on
- * the loopback backend, which sets the session cookie and redirects to
- * APP_ORIGIN/?auth=success; that navigation is handed to the main window.
+ * Google rejects sign-in inside embedded Electron windows ("This browser or
+ * app may not be secure"), so the provider flow runs in the user's default
+ * browser. The shell attaches a one-time nonce; the backend parks the issued
+ * session under that nonce when the callback finishes, and the shell polls
+ * the loopback backend, installs the session cookie into its own jar, and
+ * reloads the app. The provider page is never embedded and no token rides
+ * in a URL.
  */
-function openOAuthPopup(startUrl) {
+async function beginOAuthSignIn(startUrl) {
   if (!mainWindow || !allowedOrigin || !backendHandle) return;
-  if (oauthPopup && !oauthPopup.isDestroyed()) {
-    oauthPopup.show();
-    oauthPopup.focus();
+  const backendOrigin = new URL(backendHandle.url).origin;
+  const nonce = crypto.randomBytes(32).toString('base64url');
+  const target = new URL(startUrl);
+  target.searchParams.set('desktop_nonce', nonce);
+  cancelOAuthPolling();
+  const attempt = oauthAttempt;
+  let opened = false;
+  try {
+    await shell.openExternal(target.toString());
+    opened = true;
+  } catch {
+    opened = false;
+  }
+  if (!opened) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      void mainWindow.loadURL(`${allowedOrigin}/?auth_error=oauth_failed`);
+    }
     return;
   }
-  const backendOrigin = new URL(backendHandle.url).origin;
-  const appOrigin = allowedOrigin;
-  const chromeMajor = String(process.versions.chrome || '').split('.')[0] || '131';
-  const popup = new BrowserWindow({
-    width: 520,
-    height: 760,
-    parent: mainWindow,
-    show: true,
-    autoHideMenuBar: true,
-    backgroundColor: '#0b1518',
-    title: `${APP_NAME} sign-in`,
-    webPreferences: {
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      webSecurity: true,
-      spellcheck: false,
-      webviewTag: false,
-    },
-  });
-  oauthPopup = popup;
-  popup.webContents.setUserAgent(
-    `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeMajor}.0.0.0 Safari/537.36`,
-  );
-  popup.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  popup.webContents.on('will-attach-webview', (event) => event.preventDefault());
-
-  const blockDisallowedNavigation = (event, targetUrl) => {
-    if (!isAllowedOAuthNavigation(targetUrl, backendOrigin, appOrigin)) {
-      event.preventDefault();
+  const startedAt = Date.now();
+  const finish = (query) => {
+    if (attempt !== oauthAttempt) return;
+    cancelOAuthPolling();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      void mainWindow.loadURL(`${allowedOrigin}/?${query}`);
     }
   };
-  const handlePopupLandedOnApp = (_event, targetUrl) => {
-    let parsed;
-    try {
-      parsed = new URL(targetUrl);
-    } catch {
+  const poll = async () => {
+    if (attempt !== oauthAttempt) return;
+    if (Date.now() - startedAt > 10 * 60 * 1000) {
+      finish('auth_error=oauth_timeout');
       return;
     }
-    if (parsed.origin !== appOrigin) return;
-    const query = parsed.search.startsWith('?') ? parsed.search : '';
-    if (!popup.isDestroyed()) popup.close();
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      void mainWindow.loadURL(`${appOrigin}/${query}`);
+    try {
+      const response = await fetch(
+        `${backendOrigin}/api/auth/desktop/complete?nonce=${encodeURIComponent(nonce)}`,
+        { headers: { accept: 'application/json' }, cache: 'no-store' },
+      );
+      if (attempt !== oauthAttempt) return;
+      if (response.status === 202) {
+        oauthPollTimer = setTimeout(() => void poll(), 1500);
+        return;
+      }
+      const body = await response.json().catch(() => null);
+      if (
+        response.status === 200 &&
+        body?.status === 'completed' &&
+        typeof body.sessionToken === 'string' &&
+        body.sessionToken.length > 0
+      ) {
+        const cookie = {
+          url: `${backendOrigin}/`,
+          name: 'dynix_session',
+          value: body.sessionToken,
+          path: '/',
+          httpOnly: true,
+          secure: false,
+          sameSite: 'lax',
+        };
+        if (typeof body.expiresAtMs === 'number' && Number.isFinite(body.expiresAtMs)) {
+          cookie.expirationDate = Math.floor(body.expiresAtMs / 1000);
+        }
+        await session.defaultSession.cookies.set(cookie);
+        finish('auth=success');
+        return;
+      }
+      if (response.status === 200 && body?.status === 'failed') {
+        const errorCode =
+          typeof body.error === 'string' && /^[a-z0-9_]{1,64}$/.test(body.error)
+            ? body.error
+            : 'oauth_failed';
+        finish(`auth_error=${encodeURIComponent(errorCode)}`);
+        return;
+      }
+      finish('auth_error=oauth_failed');
+      return;
+    } catch {
+      // Transient backend hiccup; keep polling until the deadline.
+      if (attempt === oauthAttempt) {
+        oauthPollTimer = setTimeout(() => void poll(), 1500);
+      }
     }
   };
-  popup.webContents.on('will-navigate', blockDisallowedNavigation);
-  popup.webContents.on('will-redirect', blockDisallowedNavigation);
-  popup.webContents.on('did-navigate', handlePopupLandedOnApp);
-  popup.on('closed', () => {
-    if (oauthPopup === popup) oauthPopup = null;
-  });
-  void popup.loadURL(startUrl);
+  oauthPollTimer = setTimeout(() => void poll(), 800);
 }
 
 function applyWebContentsPolicy(contents, origin) {
@@ -476,7 +497,7 @@ function applyWebContentsPolicy(contents, origin) {
   contents.on('will-navigate', (event, targetUrl) => {
     if (oauthStartTarget(targetUrl) !== null) {
       event.preventDefault();
-      openOAuthPopup(targetUrl);
+      void beginOAuthSignIn(targetUrl);
       return;
     }
     try {
@@ -883,6 +904,7 @@ let quitCleanupStarted = false;
 let quitCleanupFinished = false;
 
 async function shutdownServices() {
+  cancelOAuthPolling();
   const backend = backendHandle;
   const frontendServer = frontendHandle;
   backendHandle = null;
@@ -918,6 +940,7 @@ async function startNormal() {
     mainWindow = createAppWindow({ show: true });
     applyWebContentsPolicy(mainWindow.webContents, allowedOrigin);
     mainWindow.on('closed', () => {
+      cancelOAuthPolling();
       mainWindow = null;
     });
     await mainWindow.loadURL(frontendHandle.url);

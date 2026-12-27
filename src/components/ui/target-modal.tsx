@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { Check, X } from "lucide-react";
-import { GAMES, TARGET_MODAL } from "@/data";
+import { GAMES, TARGET_MODAL, type Game } from "@/data";
 
 const EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
@@ -15,10 +15,11 @@ type TargetModalProps = {
 
 export default function TargetModal({ initialId, onCancel, onConfirm }: TargetModalProps) {
   const [selectedId, setSelectedId] = useState<string | null>(initialId);
+  const [unsupported, setUnsupported] = useState<Game | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion() ?? false;
 
-  const selected = TARGETS.find((game) => game.id === selectedId) ?? null;
+  const selected = TARGETS.find((game) => game.id === selectedId && game.supported) ?? null;
 
   useEffect(() => {
     panelRef.current?.focus();
@@ -33,12 +34,13 @@ export default function TargetModal({ initialId, onCancel, onConfirm }: TargetMo
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        onCancel();
+        if (unsupported !== null) setUnsupported(null);
+        else onCancel();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onCancel]);
+  }, [onCancel, unsupported]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Tab") return;
@@ -125,13 +127,22 @@ export default function TargetModal({ initialId, onCancel, onConfirm }: TargetMo
 
         <div role="group" aria-label={TARGET_MODAL.listLabel} className="dynix-game-list">
           {TARGETS.map((game) => {
-            const isSelected = game.id === selectedId;
+            const isSelected = game.supported && game.id === selectedId;
             return (
               <button
                 key={game.id}
                 type="button"
-                onClick={() => setSelectedId(game.id)}
-                aria-pressed={isSelected}
+                onClick={() => {
+                  if (game.supported) {
+                    setUnsupported(null);
+                    setSelectedId(game.id);
+                  } else {
+                    setUnsupported(game);
+                  }
+                }}
+                aria-pressed={game.supported ? isSelected : undefined}
+                aria-disabled={game.supported ? undefined : "true"}
+                data-supported={game.supported ? "true" : "false"}
                 className="dynix-game-option"
               >
                 <span className="dynix-game-number">{String(game.order).padStart(2, "0")}</span>
@@ -143,7 +154,12 @@ export default function TargetModal({ initialId, onCancel, onConfirm }: TargetMo
                     className={`dynix-game-icon ${game.iconClassName ?? ""}`}
                   />
                 </span>
-                <span className="dynix-game-name">{game.label}</span>
+                <span className="dynix-game-name">
+                  {game.label}
+                  {!game.supported && (
+                    <span className="dynix-game-unsupported">Unsupported</span>
+                  )}
+                </span>
                 <span className="dynix-game-indicator">
                   {isSelected && <Check aria-hidden className="size-3 text-cyan-100" />}
                 </span>
@@ -177,6 +193,41 @@ export default function TargetModal({ initialId, onCancel, onConfirm }: TargetMo
             </button>
           </div>
         </footer>
+
+        {unsupported !== null && (
+          <div
+            className="dynix-unsupported-layer"
+            onClick={(event) => {
+              event.stopPropagation();
+              setUnsupported(null);
+            }}
+          >
+            <div
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="target-unsupported-title"
+              aria-describedby="target-unsupported-body"
+              onClick={(event) => event.stopPropagation()}
+              className="dynix-unsupported-card"
+            >
+              <p className="dynix-modal-eyebrow">{unsupported.label}</p>
+              <h3 id="target-unsupported-title" className="dynix-unsupported-title">
+                {TARGET_MODAL.unsupportedTitle}
+              </h3>
+              <p id="target-unsupported-body" className="dynix-unsupported-body">
+                {TARGET_MODAL.unsupportedBody}
+              </p>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setUnsupported(null)}
+                className="dynix-modal-button dynix-modal-button-primary"
+              >
+                {TARGET_MODAL.unsupportedClose}
+              </button>
+            </div>
+          </div>
+        )}
       </motion.div>
     </motion.div>
   );

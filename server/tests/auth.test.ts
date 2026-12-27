@@ -715,6 +715,123 @@ describe("OAuth providers", () => {
     assert.match(String(unverified.headers.location), /auth_error=oauth_email_unavailable/);
   });
 
+  it("hands a desktop OAuth session to the shell through a one-time nonce exchange", async () => {
+    const ctx = await app({
+      env: GOOGLE_ENV,
+      fetchImpl: googleFetch(),
+      auth: {
+        verifyGoogleIdToken: async () => ({
+          subject: "google-desktop-subject",
+          email: "desktop@example.com",
+          emailVerified: true,
+          name: "Desktop User",
+          picture: null,
+        }),
+      },
+    });
+    const nonce = "desktop_nonce_0123456789abcdefghijklmnopqrstuvwxyz";
+    const start = await ctx.app.inject({
+      method: "GET",
+      url: `/api/auth/google/start?desktop_nonce=${nonce}`,
+    });
+    assert.equal(start.statusCode, 302);
+    const { state } = stateFromStart(start);
+
+    const pending = await ctx.app.inject({
+      method: "GET",
+      url: `/api/auth/desktop/complete?nonce=${nonce}`,
+    });
+    assert.equal(pending.statusCode, 202);
+    assert.deepEqual(pending.json(), { status: "pending" });
+
+    const callback = await ctx.app.inject({
+      method: "GET",
+      url: `/api/auth/google/callback?code=desktop-code&state=${state}`,
+      cookies: { dynix_oauth_state: state },
+    });
+    assert.equal(callback.statusCode, 200);
+    assert.match(String(callback.headers["content-type"]), /text\/html/);
+    assert.equal(
+      callback.cookies.some((entry) => entry.name === "dynix_session"),
+      false,
+      "desktop callback must not leave a browser session cookie",
+    );
+
+    const completed = await ctx.app.inject({
+      method: "GET",
+      url: `/api/auth/desktop/complete?nonce=${nonce}`,
+    });
+    assert.equal(completed.statusCode, 200);
+    const body = completed.json() as {
+      status: string;
+      sessionToken: string;
+      expiresAtMs: number;
+    };
+    assert.equal(body.status, "completed");
+    assert.ok(body.sessionToken.length > 20);
+    assert.ok(body.expiresAtMs > Date.now());
+    const me = await ctx.app.inject({
+      method: "GET",
+      url: "/api/auth/me",
+      cookies: { dynix_session: body.sessionToken },
+    });
+    assert.equal(me.statusCode, 200);
+    assert.equal((me.json().user as { email: string }).email, "desktop@example.com");
+
+    const replay = await ctx.app.inject({
+      method: "GET",
+      url: `/api/auth/desktop/complete?nonce=${nonce}`,
+    });
+    assert.equal(replay.statusCode, 404);
+
+    const badNonce = await ctx.app.inject({
+      method: "GET",
+      url: "/api/auth/google/start?desktop_nonce=short",
+    });
+    assert.equal(badNonce.statusCode, 302);
+    assert.match(String(badNonce.headers.location), /auth_error=invalid_request/);
+  });
+
+  it("reports a failed desktop OAuth completion to the shell", async () => {
+    const ctx = await app({
+      env: GOOGLE_ENV,
+      fetchImpl: googleFetch(),
+      auth: {
+        verifyGoogleIdToken: async () => ({
+          subject: "google-conflict",
+          email: "user@example.com",
+          emailVerified: true,
+          name: "Conflict",
+          picture: null,
+        }),
+      },
+    });
+    await ctx.app.inject({
+      method: "POST",
+      url: "/api/auth/register",
+      payload: verifiedUser,
+    });
+    const nonce = "desktop_nonce_failure_0123456789abcdefghijklmnopqr";
+    const start = await ctx.app.inject({
+      method: "GET",
+      url: `/api/auth/google/start?desktop_nonce=${nonce}`,
+    });
+    const { state } = stateFromStart(start);
+    const callback = await ctx.app.inject({
+      method: "GET",
+      url: `/api/auth/google/callback?code=conflict-code&state=${state}`,
+      cookies: { dynix_oauth_state: state },
+    });
+    assert.equal(callback.statusCode, 200);
+    assert.match(String(callback.body), /Sign-in was not completed/);
+    const failed = await ctx.app.inject({
+      method: "GET",
+      url: `/api/auth/desktop/complete?nonce=${nonce}`,
+    });
+    assert.equal(failed.statusCode, 200);
+    assert.deepEqual(failed.json(), { status: "failed", error: "account_link_required" });
+  });
+
   it("reports both providers enabled when every credential is configured", async () => {
     const ctx = await app({
       env: { ...GOOGLE_ENV, ...GITHUB_ENV, EMAIL_PROVIDER: "file" },

@@ -8,7 +8,9 @@ import {
   clearSessionCookie,
   readSessionToken,
   setSessionCookie,
+  type IssuedSession,
 } from "../auth/session.ts";
+import { sha256 } from "../auth/tokens.ts";
 
 /**
  * Phase 6A-6D - the HTTP surface of authentication.
@@ -20,6 +22,30 @@ import {
  */
 
 export const OAUTH_STATE_COOKIE = "dynix_oauth_state";
+
+/**
+ * Desktop system-browser OAuth bridge. Google and GitHub reject embedded
+ * Electron windows, so the desktop shell opens the provider in the user's
+ * default browser with a random one-time nonce. The callback parks the issued
+ * session in memory for that nonce and the desktop shell polls for it. The
+ * session is never placed in a URL and the exchange is valid for two minutes.
+ */
+const DESKTOP_NONCE_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
+const DESKTOP_PENDING_TTL_MS = 10 * 60 * 1000;
+const DESKTOP_COMPLETED_TTL_MS = 2 * 60 * 1000;
+
+type DesktopOAuthOutcome =
+  | { status: "pending"; expiresAtMs: number }
+  | { status: "completed"; session: IssuedSession; expiresAtMs: number }
+  | { status: "failed"; error: string; expiresAtMs: number };
+
+function desktopCompletionPage(ok: boolean): string {
+  const heading = ok ? "Sign-in complete" : "Sign-in was not completed";
+  const detail = ok
+    ? "You can close this tab and return to DYNIX TRACE."
+    : "Return to DYNIX TRACE and try again.";
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DYNIX TRACE</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1518;color:#e8f1f2;font:16px/1.5 system-ui,Segoe UI,sans-serif}main{max-width:420px;padding:32px;text-align:center}h1{font-size:22px;margin:0 0 12px}p{margin:0;color:#9fb3b8}</style></head><body><main><h1>${heading}</h1><p>${detail}</p></main></body></html>`;
+}
 
 const emailSchema = z.email().max(254);
 const passwordSchema = z.string().min(8).max(256);
@@ -77,6 +103,31 @@ export type AuthRouteDeps = {
 
 export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): void {
   const { auth, env, limiter } = deps;
+  const desktopOAuthByNonce = new Map<string, DesktopOAuthOutcome>();
+  const desktopNonceByStateHash = new Map<string, { nonce: string; expiresAtMs: number }>();
+
+  function pruneDesktopOAuth(nowMs: number): void {
+    for (const [nonce, entry] of desktopOAuthByNonce) {
+      if (entry.expiresAtMs <= nowMs) desktopOAuthByNonce.delete(nonce);
+    }
+    for (const [stateHash, entry] of desktopNonceByStateHash) {
+      if (entry.expiresAtMs <= nowMs) desktopNonceByStateHash.delete(stateHash);
+    }
+  }
+
+  function settleDesktopOAuth(
+    nonce: string | null,
+    outcome: { status: "completed"; session: IssuedSession } | { status: "failed"; error: string },
+  ): void {
+    if (nonce === null) return;
+    const current = desktopOAuthByNonce.get(nonce);
+    const nowMs = Date.now();
+    if (!current || current.status !== "pending" || current.expiresAtMs <= nowMs) return;
+    desktopOAuthByNonce.set(nonce, {
+      ...outcome,
+      expiresAtMs: nowMs + DESKTOP_COMPLETED_TTL_MS,
+    });
+  }
 
   app.post("/api/auth/register", async (request, reply) => {
     const body = registerSchema.parse(request.body);
@@ -149,8 +200,28 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
     request: FastifyRequest,
     reply: FastifyReply,
   ) => {
+    const rawNonce = (request.query as Record<string, unknown> | undefined)?.desktop_nonce;
+    let desktopNonce: string | null = null;
+    if (rawNonce !== undefined) {
+      if (typeof rawNonce !== "string" || !DESKTOP_NONCE_PATTERN.test(rawNonce)) {
+        return redirectToApp(env, reply, "auth_error=invalid_request");
+      }
+      desktopNonce = rawNonce;
+    }
     try {
       const started = await auth.startOAuth(provider);
+      if (desktopNonce !== null) {
+        const nowMs = Date.now();
+        pruneDesktopOAuth(nowMs);
+        desktopOAuthByNonce.set(desktopNonce, {
+          status: "pending",
+          expiresAtMs: nowMs + DESKTOP_PENDING_TTL_MS,
+        });
+        desktopNonceByStateHash.set(sha256(started.state), {
+          nonce: desktopNonce,
+          expiresAtMs: nowMs + DESKTOP_PENDING_TTL_MS,
+        });
+      }
       reply.setCookie(OAUTH_STATE_COOKIE, started.state, oauthStateCookieConfig(env));
       return reply.redirect(started.redirectUrl);
     } catch (error) {
@@ -176,8 +247,24 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
       return redirectToApp(env, reply, "auth_error=invalid_callback");
     }
     const query = raw.data;
+    let desktopNonce: string | null = null;
+    if (query.state !== undefined) {
+      const stateHash = sha256(query.state);
+      desktopNonce = desktopNonceByStateHash.get(stateHash)?.nonce ?? null;
+      desktopNonceByStateHash.delete(stateHash);
+    }
+    const fail = (code: string): FastifyReply => {
+      if (desktopNonce !== null) {
+        settleDesktopOAuth(desktopNonce, { status: "failed", error: code });
+        return reply
+          .header("Cache-Control", "no-store")
+          .type("text/html; charset=utf-8")
+          .send(desktopCompletionPage(false));
+      }
+      return redirectToApp(env, reply, `auth_error=${encodeURIComponent(code)}`);
+    };
     if (query.error !== undefined || query.code === undefined || query.state === undefined) {
-      return redirectToApp(env, reply, "auth_error=access_denied");
+      return fail("access_denied");
     }
     const stateCookie = request.cookies?.[OAUTH_STATE_COOKIE] ?? null;
     try {
@@ -191,6 +278,13 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
               { code: query.code, state: query.state, stateCookie },
               meta(request),
             );
+      if (desktopNonce !== null) {
+        settleDesktopOAuth(desktopNonce, { status: "completed", session: result.session });
+        return reply
+          .header("Cache-Control", "no-store")
+          .type("text/html; charset=utf-8")
+          .send(desktopCompletionPage(true));
+      }
       setSessionCookie(reply, result.session, {
         secure: env.auth.cookieSecure,
         ttlMs: env.auth.sessionTtlMs,
@@ -202,16 +296,38 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
           { provider, code: error.code },
           "OAuth callback rejected",
         );
-        return redirectToApp(
-          env,
-          reply,
-          `auth_error=${encodeURIComponent(error.code.toLowerCase())}`,
-        );
+        return fail(error.code.toLowerCase());
       }
       request.log.error(error);
-      return redirectToApp(env, reply, "auth_error=server_error");
+      return fail("server_error");
     }
   };
+
+  app.get("/api/auth/desktop/complete", async (request, reply) => {
+    const rawNonce = (request.query as Record<string, unknown> | undefined)?.nonce;
+    if (typeof rawNonce !== "string" || !DESKTOP_NONCE_PATTERN.test(rawNonce)) {
+      throw new AppError("INVALID_REQUEST", 400, "Invalid desktop sign-in request.");
+    }
+    const nowMs = Date.now();
+    pruneDesktopOAuth(nowMs);
+    reply.header("Cache-Control", "no-store");
+    const entry = desktopOAuthByNonce.get(rawNonce);
+    if (entry === undefined) {
+      return reply.status(404).send({ status: "expired" });
+    }
+    if (entry.status === "pending") {
+      return reply.status(202).send({ status: "pending" });
+    }
+    desktopOAuthByNonce.delete(rawNonce);
+    if (entry.status === "failed") {
+      return reply.send({ status: "failed", error: entry.error });
+    }
+    return reply.send({
+      status: "completed",
+      sessionToken: entry.session.token,
+      expiresAtMs: entry.session.expiresAtMs,
+    });
+  });
 
   app.get("/api/auth/google/start", oauthStart("google"));
   app.get("/api/auth/google/callback", oauthCallback("google"));

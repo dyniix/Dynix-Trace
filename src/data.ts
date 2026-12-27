@@ -53,6 +53,8 @@ export type Game = {
   label: string;
   icon: string;
   iconClassName?: string;
+  /** False for profiles whose scan pipeline is not available in this build. */
+  supported: boolean;
   order: number;
 };
 
@@ -72,6 +74,7 @@ export const GAMES: Game[] = [
     hue: "#5d9c4a",
     label: "Minecraft",
     icon: "/games/minecraft.png",
+    supported: false,
     order: 5,
   },
   {
@@ -82,6 +85,7 @@ export const GAMES: Game[] = [
     label: "Call of Duty",
     icon: "/games/call-of-duty.png",
     iconClassName: "saturate-[1.15]",
+    supported: false,
     order: 4,
   },
   {
@@ -91,6 +95,7 @@ export const GAMES: Game[] = [
     hue: "#ff6b1a",
     label: "Free Fire",
     icon: "/games/free-fire.png",
+    supported: true,
     order: 2,
   },
   {
@@ -100,6 +105,7 @@ export const GAMES: Game[] = [
     hue: "#c8a24a",
     label: "BGMI",
     icon: "/games/bgmi.png",
+    supported: true,
     order: 3,
   },
   {
@@ -109,6 +115,7 @@ export const GAMES: Game[] = [
     hue: "#ff4655",
     label: "Valorant",
     icon: "/games/valorant.png",
+    supported: false,
     order: 1,
   },
 ];
@@ -123,6 +130,9 @@ export const TARGET_MODAL = {
   confirm: "Continue",
   cancel: "Cancel",
   close: "Close target selection",
+  unsupportedTitle: "Currently unsupported",
+  unsupportedBody: "Scanning for this app is currently unsupported. Only BGMI and Free Fire scans are available.",
+  unsupportedClose: "Close",
 } as const;
 
 export const CONSOLE = {
