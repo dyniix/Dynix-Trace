@@ -134,7 +134,7 @@ endpoints, storage layout and security notes, and
 | `DATA_DIR` | `.data` under `server/` | SQLite database, AI config and local data. |
 | `DYNIX_ALLOW_LOCAL_AI` | `false` | Allow local/private AI provider URLs (e.g. Ollama); desktop app keeps this `false`. |
 | `AUTH_ENFORCE_SESSIONS` | `false` dev (`true` in production) | Require a signed-in session for API requests. |
-| `EMAIL_PROVIDER` | `none` | `none` or `file` (local dev outbox only; no SMTP transport). |
+| `EMAIL_PROVIDER` | `none` | `none`, `file` (local dev outbox) or `smtp` (live submission; see `SMTP_*` in `server/.env.example`). |
 | `GOOGLE_CLIENT_*` / `GITHUB_CLIENT_*` | empty | OAuth credentials; providers stay disabled until configured. |
 
 ## Tests and builds
@@ -148,7 +148,7 @@ npm run typecheck      # tsc --noEmit
 npm run build          # tsc --noEmit + vite build -> dist/
 
 # backend
-npm --prefix server test       # node:test (601 tests: 600 pass, 1 skipped on this host)
+npm --prefix server test       # node:test (628 tests: 627 pass, 1 skipped on this host)
 npm --prefix server run typecheck
 
 # desktop engine/helper tests
@@ -236,10 +236,11 @@ technical detail and API table.
   (`LEGAL_DOCUMENT_SUITE_VERSION = '1.0.0-draft'`) with entity, jurisdiction,
   contact, address, date and license placeholders awaiting counsel review.
 - **Not live-verified here:** Google/GitHub OAuth round trips (no credentials
-  committed), real SMTP delivery (the project only ships a local file outbox),
-  a verified vendor hash baseline (none exists in the repo; comparisons stay
-  informational) and verified live installations across all four supported
-  emulator families (BlueStacks 5/4 and MSI App Player 5/4).
+  committed), live SMTP delivery to a real provider (the transport ships and
+  is tested against a local mock server; no provider credentials are
+  committed), a verified vendor hash baseline (none exists in the repo;
+  comparisons stay informational) and verified live installations across all
+  four supported emulator families (BlueStacks 5/4 and MSI App Player 5/4).
 - **Scanner coverage:** process metadata collection is sequential and can be
   slow on large process lists; baseline comparisons are informational until a
   trusted reference set is supplied. Scan modules honestly report skipped,

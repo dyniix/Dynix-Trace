@@ -64,8 +64,13 @@ Copy `.env.example` to `.env` to customize. All values are optional.
 | `AUTH_SESSION_TTL_DAYS` | `30` | Session lifetime in days (1–365). |
 | `AUTH_COOKIE_SECURE` | `false` (`true` in production) | Force the `Secure` cookie flag. |
 | `AUTH_ENFORCE_SESSIONS` | `false` (`true` in production) | Reject API requests without a session. |
-| `EMAIL_PROVIDER` | `none` | `none` or `file` (dev outbox; refused in production). |
-| `EMAIL_FROM` | `no-reply@dynix.local` | Sender shown in generated messages. |
+| `EMAIL_PROVIDER` | `none` | `none`, `file` (dev outbox; refused in production) or `smtp` (live submission). |
+| `EMAIL_FROM` | `no-reply@dynix.local` | Sender address; required when `EMAIL_PROVIDER=smtp`. |
+| `SMTP_HOST` | empty | SMTP submission host; required when `EMAIL_PROVIDER=smtp`. |
+| `SMTP_PORT` | `587` (`465` when `SMTP_SECURE=true`) | SMTP submission port (1-65535). |
+| `SMTP_SECURE` | `false` | `true` connects with implicit TLS (SMTPS, typically port 465). |
+| `SMTP_USER` / `SMTP_PASS` | empty | Credentials for AUTH PLAIN/LOGIN; set both or neither. |
+| `SMTP_ALLOW_INSECURE` | `false` | Allow plaintext SMTP without STARTTLS; local relay/tests only. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `GOOGLE_CALLBACK_URL` | empty | Google OAuth 2.0/OIDC credentials. |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` / `GITHUB_CALLBACK_URL` | empty | GitHub OAuth App credentials. |
 
@@ -684,8 +689,21 @@ the query string.
 succeeds, the UI says the email could not be sent, and the token is never
 logged or returned. Set `EMAIL_PROVIDER=file` to append messages to
 `server/.data/dev-mail/outbox.jsonl` (mode 0600, refused in production) and
-copy the link from there. No SMTP transport is included, so live delivery is
-not claimed.
+copy the link from there.
+
+Set `EMAIL_PROVIDER=smtp` for live delivery through a submission server
+(`SMTP_HOST`, `EMAIL_FROM` and, optionally, `SMTP_PORT`, `SMTP_USER` /
+`SMTP_PASS`). Choosing `smtp` without a host or sender fails at startup
+instead of silently downgrading to `none`. The transport requires STARTTLS
+when `SMTP_SECURE=false` and never authenticates on a plaintext connection;
+`SMTP_SECURE=true` uses implicit TLS (default port 465). `SMTP_ALLOW_INSECURE=true`
+is only for a local relay or test harness. A send reports
+`emailDelivered: true` only after the server accepts `DATA`; connection, TLS
+or authentication failures return `emailDelivered: false`. The transport is
+implemented with Node's `net`/`tls` modules - no extra mail dependency, no
+credentials in responses or logs. `/api/auth/providers` reports
+`emailDelivery: "smtp"` once configured. Live delivery to a real provider
+still needs that provider's credentials.
 
 ### Security notes
 
@@ -700,7 +718,7 @@ not claimed.
 ## Tests
 
 ```powershell
-npm test        # node:test - 601 tests (600 passed, 1 skipped on this host)
+npm test        # node:test - 628 tests (627 passed, 1 skipped on this host)
 npm run typecheck
 ```
 

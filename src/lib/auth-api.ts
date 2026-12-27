@@ -22,7 +22,7 @@ export type ProvidersStatus = {
   google: boolean;
   github: boolean;
   email: true;
-  emailDelivery: "none" | "file";
+  emailDelivery: "none" | "file" | "smtp";
 };
 
 export class AuthApiError extends Error {

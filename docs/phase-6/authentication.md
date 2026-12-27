@@ -25,7 +25,7 @@ browser ── HttpOnly cookie ──▶ Fastify (127.0.0.1:3001)
                                 ├─ auth/service.ts  (transactions, linking rules)
                                 ├─ auth/google.ts   (jose JWKS + PKCE)
                                 ├─ auth/github.ts   (token + /user/emails)
-                                ├─ auth/email.ts    (none | file outbox)
+                                ├─ auth/email.ts    (none | file outbox | smtp)
                                 └─ SQLite .data/dynix-trace.sqlite
 ```
 
@@ -72,8 +72,13 @@ See `server/.env.example`. Minimum for local email/password:
 
 ```ini
 APP_ORIGIN=http://127.0.0.1:5175
-EMAIL_PROVIDER=file          # or none; only used by password reset
+EMAIL_PROVIDER=file          # or none | smtp; only used by password reset
 ```
+
+For live delivery set `EMAIL_PROVIDER=smtp`, `SMTP_HOST`, `EMAIL_FROM` and
+optionally `SMTP_PORT` (default 587, or 465 with `SMTP_SECURE=true`),
+`SMTP_USER`/`SMTP_PASS`. STARTTLS is required unless `SMTP_ALLOW_INSECURE=true`
+(local relay/tests only); `SMTP_SECURE=true` uses implicit TLS.
 
 Google: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`
 (`http://127.0.0.1:3001/api/auth/google/callback`).
@@ -99,8 +104,10 @@ GitHub: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_CALLBACK_URL`
 ## Not verified (stated, not simulated)
 
 - Real Google and GitHub authorization round trips.
-- Real email delivery (no SMTP transport included); reset links are readable
-  only from the local `none`/`file` outbox.
+- Live delivery to a real email provider: the SMTP transport ships and is
+  covered against a local mock submission server (`server/tests/smtp.test.ts`),
+  but no provider credentials are committed; with `none`/`file` reset links
+  are readable only from the local dev outbox.
 - Per-scan authorization/ownership (session gating only).
 
 ## Security controls

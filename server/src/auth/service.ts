@@ -31,7 +31,12 @@ import {
   type IssuedSession,
 } from "./session.ts";
 import { randomToken, sha256 } from "./tokens.ts";
-import { createEmailProvider, passwordResetMessage, type EmailProvider } from "./email.ts";
+import {
+  createEmailProvider,
+  passwordResetMessage,
+  type EmailProvider,
+  type EmailProviderName,
+} from "./email.ts";
 import { ensureAuthSchema, pruneAuthState } from "./schema.ts";
 import {
   buildGitHubAuthorizationUrl,
@@ -81,7 +86,7 @@ export type ProvidersStatus = {
   google: boolean;
   github: boolean;
   email: true;
-  emailDelivery: "none" | "file";
+  emailDelivery: EmailProviderName;
 };
 
 export type AuthService = {
@@ -103,7 +108,7 @@ export type AuthService = {
     stateCookie: string | null;
   }, meta: RequestMeta): Promise<AuthenticatedResult>;
   providers(): ProvidersStatus;
-  emailProviderName(): "none" | "file";
+  emailProviderName(): EmailProviderName;
 };
 
 export type RequestMeta = {
@@ -151,6 +156,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
       provider: authEnv.emailProvider,
       dataDir: env.dataDir,
       isProduction: authEnv.isProduction,
+      smtp: authEnv.smtp,
     });
   const googleVerifier: GoogleIdTokenVerifier | null =
     deps.verifyGoogleIdToken ??

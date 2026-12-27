@@ -1,4 +1,6 @@
 import { join, resolve } from "node:path";
+import type { EmailProviderName } from "./auth/email.ts";
+import { isMailboxAddress, type SmtpConfig } from "./auth/smtp.ts";
 
 export type GoogleEnv = {
   clientId: string;
@@ -18,7 +20,9 @@ export type AuthEnv = {
   cookieSecure: boolean;
   /** When true, scanner/AI routes require an authenticated session. */
   enforceSessions: boolean;
-  emailProvider: "none" | "file";
+  emailProvider: EmailProviderName;
+  /** Non-null only when `emailProvider` is `smtp`. */
+  smtp: SmtpConfig | null;
   google: GoogleEnv | null;
   github: GitHubEnv | null;
   isProduction: boolean;
@@ -39,6 +43,8 @@ export type ServerEnv = {
 
 const DEFAULT_CORS_ORIGINS = ["http://localhost:5175", "http://127.0.0.1:5175"];
 const DEFAULT_SESSION_TTL_DAYS = 30;
+const DEFAULT_SMTP_PORT = 587;
+const IMPLICIT_TLS_SMTP_PORT = 465;
 
 function readBoolean(value: string | undefined, fallback: boolean): boolean {
   if (value === undefined) return fallback;
@@ -129,8 +135,8 @@ function readAuthEnv(source: NodeJS.ProcessEnv, corsOrigins: string[]): AuthEnv 
     /\/+$/,
     "",
   );
-  const rawEmailProvider = (source.EMAIL_PROVIDER ?? "none").trim().toLowerCase();
-  const emailProvider = rawEmailProvider === "file" ? "file" : "none";
+  const emailProvider = readEmailProvider(source.EMAIL_PROVIDER);
+  const smtp = emailProvider === "smtp" ? readSmtpConfig(source) : null;
 
   return {
     appOrigin,
@@ -140,6 +146,7 @@ function readAuthEnv(source: NodeJS.ProcessEnv, corsOrigins: string[]): AuthEnv 
     cookieSecure: readBoolean(source.AUTH_COOKIE_SECURE, isProduction),
     enforceSessions: readBoolean(source.AUTH_ENFORCE_SESSIONS, isProduction),
     emailProvider,
+    smtp,
     google: readProviderCredentials(
       source.GOOGLE_CLIENT_ID,
       source.GOOGLE_CLIENT_SECRET,
@@ -151,5 +158,65 @@ function readAuthEnv(source: NodeJS.ProcessEnv, corsOrigins: string[]): AuthEnv 
       source.GITHUB_CALLBACK_URL,
     ),
     isProduction,
+  };
+}
+
+function readEmailProvider(value: string | undefined): EmailProviderName {
+  const raw = (value ?? "none").trim().toLowerCase();
+  if (raw.length === 0 || raw === "none") return "none";
+  if (raw === "file" || raw === "smtp") return raw;
+  throw new Error(`Invalid EMAIL_PROVIDER "${raw}". Expected "none", "file" or "smtp".`);
+}
+
+/**
+ * SMTP is fail-fast: choosing `smtp` without a host or sender is a
+ * configuration error, not a silent downgrade to `none`. TLS stays required
+ * unless SMTP_ALLOW_INSECURE=true is set for a local relay or test harness.
+ */
+function readSmtpConfig(source: NodeJS.ProcessEnv): SmtpConfig {
+  const host = (source.SMTP_HOST ?? "").trim();
+  if (host.length === 0) {
+    throw new Error('EMAIL_PROVIDER "smtp" requires SMTP_HOST.');
+  }
+
+  const secure = readBoolean(source.SMTP_SECURE, false);
+  const defaultPort = secure ? IMPLICIT_TLS_SMTP_PORT : DEFAULT_SMTP_PORT;
+  const rawPort = (source.SMTP_PORT ?? "").trim();
+  let port = defaultPort;
+  if (rawPort.length > 0) {
+    if (!/^\d+$/.test(rawPort)) {
+      throw new Error(`Invalid SMTP_PORT "${rawPort}". Expected an integer between 1 and 65535.`);
+    }
+    port = Number.parseInt(rawPort, 10);
+    if (port < 1 || port > 65535) {
+      throw new Error(`Invalid SMTP_PORT "${rawPort}". Expected an integer between 1 and 65535.`);
+    }
+  }
+
+  const user = (source.SMTP_USER ?? "").trim();
+  const pass = source.SMTP_PASS ?? "";
+  if (user.length === 0 && pass.length > 0) {
+    throw new Error("SMTP_PASS is set but SMTP_USER is empty.");
+  }
+  if (user.length > 0 && pass.length === 0) {
+    throw new Error("SMTP_USER is set but SMTP_PASS is empty.");
+  }
+
+  const from = (source.EMAIL_FROM ?? "").trim();
+  if (from.length === 0) {
+    throw new Error('EMAIL_PROVIDER "smtp" requires EMAIL_FROM.');
+  }
+  if (!isMailboxAddress(from)) {
+    throw new Error(`Invalid EMAIL_FROM "${from}". Expected a bare email address.`);
+  }
+
+  return {
+    host,
+    port,
+    secure,
+    requireTls: !readBoolean(source.SMTP_ALLOW_INSECURE, false),
+    user,
+    pass,
+    from,
   };
 }
