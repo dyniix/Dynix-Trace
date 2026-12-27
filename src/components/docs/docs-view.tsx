@@ -162,7 +162,7 @@ export default function DocsView() {
 
             <div
               ref={scrollRef}
-              className="no-scrollbar relative min-h-0 flex-1 overflow-y-auto px-6 py-7 sm:px-9"
+              className="reading-scroll relative min-h-0 flex-1 overflow-y-auto px-6 py-7 sm:px-9"
             >
               <article className="mx-auto flex w-full max-w-3xl flex-col gap-9 pb-3">
                 <Section id="docs-overview" label={DOCS.overviewLabel}>

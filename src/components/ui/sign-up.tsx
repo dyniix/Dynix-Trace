@@ -22,6 +22,7 @@ import {
   PartyPopper,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { isPerfLite } from "@/lib/device-perf";
 import { BRAND } from "@/data";
 import Loader from "@/components/ui/loader";
 import { Monogram, MonogramDefs } from "@/components/ui/monogram";
@@ -169,6 +170,20 @@ function GlassButton({
 /* -------------------------------------------------------------------------- */
 
 function GradientBackgroundComp() {
+  // Lite tier: four large feGaussianBlur layers animated forever are the most
+  // expensive thing on the sign-in screen. A static CSS gradient gives the
+  // same mood with no SVG filter rasterisation.
+  if (isPerfLite()) {
+    return (
+      <div
+        className="absolute inset-0"
+        style={{
+          background:
+            "radial-gradient(60% 55% at 22% 78%, rgba(249,115,22,0.28), transparent 70%), radial-gradient(55% 50% at 78% 22%, rgba(99,102,241,0.3), transparent 70%), radial-gradient(40% 40% at 82% 74%, rgba(225,29,72,0.2), transparent 70%), #000",
+        }}
+      />
+    );
+  }
   return (
     <svg
       width="100%"
@@ -761,7 +776,7 @@ export default function SignUp({
   );
 
   return (
-    <div className="bg-black min-h-screen w-full flex flex-col overflow-hidden">
+    <div className="bg-black min-h-dvh w-full flex flex-col overflow-x-hidden">
       <MonogramDefs />
       <style>{`
         @keyframes float1 { 0% { transform: translate(0, 0); } 50% { transform: translate(-10px, 10px); } 100% { transform: translate(0, 0); } }
@@ -780,7 +795,7 @@ export default function SignUp({
         <BrandLogo />
       </div>
 
-      <div className={cn("flex w-full flex-1 h-full items-center justify-center", "relative overflow-hidden")}>
+      <div className={cn("flex w-full flex-1 h-full items-center justify-center", "relative overflow-x-hidden py-20 sm:py-16")}>
         <div className="absolute inset-0 z-0">
           <GradientBackground />
         </div>
@@ -801,7 +816,7 @@ export default function SignUp({
               >
                 <BlurFade delay={0.1} className="w-full">
                   <div className="text-center">
-                    <p className="font-display font-light text-[clamp(2rem,7vw,3.5rem)] tracking-tight text-white whitespace-nowrap">
+                    <p className="font-display font-light text-[clamp(1.75rem,7vw,3.5rem)] tracking-tight text-balance text-white sm:whitespace-nowrap">
                       {mode === "signup" ? "Get started with Us" : "Welcome back"}
                     </p>
                   </div>
@@ -850,7 +865,7 @@ export default function SignUp({
               >
                 <BlurFade delay={0} className="w-full">
                   <div className="text-center">
-                    <p className="font-display font-light text-[clamp(2rem,7vw,3.5rem)] tracking-tight text-white whitespace-nowrap">
+                    <p className="font-display font-light text-[clamp(1.75rem,7vw,3.5rem)] tracking-tight text-balance text-white sm:whitespace-nowrap">
                       {mode === "signin" ? "Enter your password" : "Create your password"}
                     </p>
                   </div>
@@ -876,7 +891,7 @@ export default function SignUp({
               >
                 <BlurFade delay={0} className="w-full">
                   <div className="text-center">
-                    <p className="font-display font-light text-[clamp(2rem,7vw,3.5rem)] tracking-tight text-white whitespace-nowrap">
+                    <p className="font-display font-light text-[clamp(1.75rem,7vw,3.5rem)] tracking-tight text-balance text-white sm:whitespace-nowrap">
                       One Last Step
                     </p>
                   </div>
@@ -898,7 +913,7 @@ export default function SignUp({
               >
                 <BlurFade delay={0} className="w-full">
                   <div className="text-center">
-                    <p className="font-display font-light text-[clamp(2rem,7vw,3.5rem)] tracking-tight text-white whitespace-nowrap">
+                    <p className="font-display font-light text-[clamp(1.75rem,7vw,3.5rem)] tracking-tight text-balance text-white sm:whitespace-nowrap">
                       Set a new password
                     </p>
                   </div>

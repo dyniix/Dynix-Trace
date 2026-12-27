@@ -1,6 +1,7 @@
 import { createContext } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { MeshGradient } from "@paper-design/shaders-react";
+import { isPerfLite } from "@/lib/device-perf";
 import { useWindowActive } from "@/lib/use-window-active";
 
 /**
@@ -9,6 +10,11 @@ import { useWindowActive } from "@/lib/use-window-active";
  * pages never remounts, reloads or re-seeds the background. Pages only tell
  * the scene when to accelerate (Hero while tracing, Console while a scan is
  * running) through this context.
+ *
+ * Perf tiers: the WebGL shaders and sparks only exist on the full tier while
+ * the window is focused. Reduced motion, hidden/minimised windows and
+ * low-end devices get a static CSS gradient instead — no canvas, no
+ * requestAnimationFrame drain, no grain overlay.
  */
 export const SceneBoostContext = createContext<(boost: boolean) => void>(() => {});
 
@@ -30,34 +36,47 @@ const SPARKS = [
 export function SceneBackground({ boost }: { boost: boolean }) {
   const reduced = useReducedMotion() ?? false;
   const windowActive = useWindowActive();
+  const lite = isPerfLite();
   // Ambient motion (WebGL shaders + JS particles) pauses whenever the window
-  // loses focus or visibility, and stays completely static for reduced motion.
-  const animate = windowActive && !reduced;
+  // loses focus or visibility, and stays completely static for reduced motion
+  // and low-end devices.
+  const animate = windowActive && !reduced && !lite;
 
   return (
     <div
       aria-hidden
       data-scene-active={animate ? "true" : "false"}
+      data-scene-mode={animate ? "shader" : "static"}
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-black"
     >
-      <MeshGradient
-        className="absolute inset-0 size-full"
-        colors={["#000000", "#06b6d4", "#0891b2", "#164e63", "#f97316"]}
-        speed={animate ? (boost ? 0.45 : 0.3) : 0}
-        minPixelRatio={1}
-        maxPixelCount={1920 * 1080}
-      />
-      <MeshGradient
-        className="absolute inset-0 size-full opacity-60"
-        colors={["#000000", "#ffffff", "#06b6d4", "#f97316"]}
-        speed={animate ? (boost ? 0.3 : 0.2) : 0}
-        minPixelRatio={1}
-        maxPixelCount={1280 * 720}
-      />
+      {animate ? (
+        <>
+          <MeshGradient
+            className="absolute inset-0 size-full"
+            colors={["#000000", "#06b6d4", "#0891b2", "#164e63", "#f97316"]}
+            speed={boost ? 0.45 : 0.3}
+            minPixelRatio={1}
+            maxPixelCount={1920 * 1080}
+          />
+          <MeshGradient
+            className="absolute inset-0 size-full opacity-60"
+            colors={["#000000", "#ffffff", "#06b6d4", "#f97316"]}
+            speed={boost ? 0.3 : 0.2}
+            minPixelRatio={1}
+            maxPixelCount={1280 * 720}
+          />
+        </>
+      ) : (
+        <div className="scene-static" />
+      )}
 
       <div className="vignette" />
-      <div className="scanlines" />
-      <div className="grain" />
+      {!lite && (
+        <>
+          <div className="scanlines" />
+          <div className="grain" />
+        </>
+      )}
 
       {animate && (
         <div className="absolute inset-0 overflow-hidden">

@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Check,
+  ChevronDown,
   Copy,
   Download,
   FileSearch,
@@ -12,6 +13,7 @@ import {
   FolderTree,
   LoaderCircle,
   RefreshCw,
+  ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
 import { BRAND, BRAND_SUB, CONSOLE, EVIDENCE, GAME_PROFILE_LABELS } from "@/data";
@@ -326,6 +328,243 @@ function RiskCard({ report }: { report: ScanReport }) {
   );
 }
 
+type VerdictTone = "clean" | "suspicious" | "danger" | "running";
+
+const VERDICT_STYLES: Record<
+  VerdictTone,
+  { text: string; chip: string; iconBox: string; wash: string; icon: ReactNode }
+> = {
+  clean: {
+    text: "text-emerald-200",
+    chip: "border-emerald-300/30 bg-emerald-400/10 text-emerald-100/90",
+    iconBox: "border-emerald-300/25 bg-emerald-400/10 text-emerald-200",
+    wash: "bg-[radial-gradient(70%_120%_at_0%_0%,rgba(52,211,153,0.12),transparent_65%)]",
+    icon: <ShieldCheck aria-hidden className="size-6" />,
+  },
+  suspicious: {
+    text: "text-amber-200",
+    chip: "border-amber-300/30 bg-amber-400/10 text-amber-100/90",
+    iconBox: "border-amber-300/25 bg-amber-400/10 text-amber-200",
+    wash: "bg-[radial-gradient(70%_120%_at_0%_0%,rgba(251,191,36,0.12),transparent_65%)]",
+    icon: <AlertTriangle aria-hidden className="size-6" />,
+  },
+  danger: {
+    text: "text-red-200",
+    chip: "border-red-400/35 bg-red-500/10 text-red-200/90",
+    iconBox: "border-red-400/30 bg-red-500/10 text-red-200",
+    wash: "bg-[radial-gradient(70%_120%_at_0%_0%,rgba(248,113,113,0.14),transparent_65%)]",
+    icon: <ShieldAlert aria-hidden className="size-6" />,
+  },
+  running: {
+    text: "text-cyan-100",
+    chip: "border-cyan-300/30 bg-cyan-400/10 text-cyan-100/90",
+    iconBox: "border-cyan-300/25 bg-cyan-400/10 text-cyan-100",
+    wash: "bg-[radial-gradient(70%_120%_at_0%_0%,rgba(34,211,238,0.12),transparent_65%)]",
+    icon: <LoaderCircle aria-hidden className="size-6 animate-spin" />,
+  },
+};
+
+function buildVerdict(report: ScanReport, job: ScanJob | null, running: boolean) {
+  const hasSevereFinding = report.findings.some((finding) => {
+    const severity = String(finding.severity).toLowerCase();
+    return severity === "high" || severity === "critical";
+  });
+  const incomplete =
+    !running &&
+    job !== null &&
+    (job.status === "COMPLETED_WITH_WARNINGS" ||
+      job.warnings.length > 0 ||
+      job.limitations.length > 0);
+
+  let tone: VerdictTone;
+  if (running) {
+    tone = "running";
+  } else if (report.risk.band === "HIGH" || (hasSevereFinding && report.risk.band !== "LOW")) {
+    tone = "danger";
+  } else if (report.risk.band !== "LOW" || report.findings.length > 0) {
+    tone = "suspicious";
+  } else {
+    tone = "clean";
+  }
+
+  const title =
+    tone === "running"
+      ? EVIDENCE.verdictRunningTitle
+      : tone === "danger"
+        ? EVIDENCE.verdictDangerTitle
+        : tone === "suspicious"
+          ? EVIDENCE.verdictSuspiciousTitle
+          : EVIDENCE.verdictCleanTitle;
+
+  const body =
+    tone === "running"
+      ? EVIDENCE.verdictRunningBody
+      : tone === "clean"
+        ? incomplete
+          ? EVIDENCE.verdictCleanPartialBody
+          : EVIDENCE.verdictCleanBody
+        : tone === "danger"
+          ? EVIDENCE.verdictDangerBody
+          : EVIDENCE.verdictSuspiciousBody;
+
+  return { tone, title, body, incomplete };
+}
+
+function VerdictCard({
+  report,
+  job,
+  running,
+}: {
+  report: ScanReport;
+  job: ScanJob | null;
+  running: boolean;
+}) {
+  const { tone, title, body, incomplete } = buildVerdict(report, job, running);
+  const style = VERDICT_STYLES[tone];
+  const factors = report.risk.factors.slice(0, 3);
+  const findings = report.findings.slice(0, 3);
+  const moreCount = report.findings.length > findings.length ? report.findings.length - findings.length : 0;
+  const processCount = job?.processCount ?? report.job.processCount;
+
+  return (
+    <section
+      id="evidence-verdict"
+      className="reading-panel relative scroll-mt-4 overflow-hidden p-5 sm:p-6"
+    >
+      <div aria-hidden className={`pointer-events-none absolute inset-0 ${style.wash}`} />
+      <div className="relative flex flex-col gap-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 items-start gap-4">
+            <span
+              className={`grid size-12 shrink-0 place-items-center rounded-2xl border ${style.iconBox}`}
+            >
+              {style.icon}
+            </span>
+            <div className="min-w-0">
+              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.24em] text-white/45">
+                {EVIDENCE.verdictLabel}
+              </p>
+              <h2
+                data-testid="evidence-verdict-title"
+                className={`mt-1 text-2xl font-semibold tracking-tight sm:text-3xl ${style.text}`}
+              >
+                {title}
+              </h2>
+              <p className="mt-1.5 max-w-xl text-[13px] leading-6 text-white/60">{body}</p>
+            </div>
+          </div>
+          <span
+            className={`inline-flex shrink-0 rounded-full border px-2.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-[0.18em] ${BAND_STYLES[report.risk.band].chip}`}
+          >
+            {bandLabel(report.risk.band)}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.06] sm:grid-cols-4">
+          <div className="bg-[rgba(7,16,19,0.72)] px-4 py-3">
+            <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-white/40">
+              {EVIDENCE.verdictStatFindings}
+            </p>
+            <p className="mt-1 font-mono text-xl leading-none tabular-nums text-white/85">
+              {report.findings.length}
+            </p>
+          </div>
+          <div className="bg-[rgba(7,16,19,0.72)] px-4 py-3">
+            <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-white/40">
+              {EVIDENCE.riskLabel}
+            </p>
+            <p
+              data-testid="evidence-risk-score"
+              className={`mt-1 font-mono text-xl leading-none tabular-nums ${BAND_STYLES[report.risk.band].text}`}
+            >
+              {report.risk.score}
+              <span className="ml-0.5 text-xs font-medium text-white/45">/100</span>
+            </p>
+          </div>
+          <div className="bg-[rgba(7,16,19,0.72)] px-4 py-3">
+            <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-white/40">
+              {EVIDENCE.verdictStatProcesses}
+            </p>
+            <p className="mt-1 font-mono text-xl leading-none tabular-nums text-white/85">
+              {processCount}
+            </p>
+          </div>
+          <div className="bg-[rgba(7,16,19,0.72)] px-4 py-3">
+            <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-white/40">
+              {EVIDENCE.verdictStatEvidence}
+            </p>
+            <p className="mt-1 font-mono text-xl leading-none tabular-nums text-white/85">
+              {report.stats.evidenceRecords}
+            </p>
+          </div>
+        </div>
+
+        {tone !== "running" && (
+          <div>
+            <p className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.2em] text-white/40">
+              {EVIDENCE.verdictSignalsLabel}
+            </p>
+            {findings.length > 0 ? (
+              <ul className="mt-2 flex flex-col gap-1.5">
+                {findings.map((finding) => (
+                  <li
+                    key={finding.findingId}
+                    className="flex items-start gap-2.5 text-[12.5px] leading-5 text-white/75"
+                  >
+                    <span
+                      aria-hidden
+                      className={`mt-1.5 size-1.5 shrink-0 rounded-full ${
+                        tone === "danger" ? "bg-red-300" : "bg-amber-300"
+                      }`}
+                    />
+                    <span className="min-w-0">
+                      {finding.title}
+                      <span className="ml-2 font-mono text-[9.5px] uppercase tracking-[0.14em] text-white/35">
+                        {finding.severity}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+                {moreCount > 0 && (
+                  <li className="pl-4 text-[11px] leading-5 text-white/40">
+                    {EVIDENCE.verdictMoreSignals(moreCount)}
+                  </li>
+                )}
+              </ul>
+            ) : factors.length > 0 ? (
+              <ul className="mt-2 flex flex-col gap-1.5">
+                {factors.map((factor) => (
+                  <li
+                    key={factor.id}
+                    className="flex flex-wrap items-baseline justify-between gap-x-3 text-[12.5px] leading-5 text-white/70"
+                  >
+                    <span>{factor.label}</span>
+                    <span className="font-mono text-[10px] tabular-nums text-white/35">
+                      {EVIDENCE.factorOccurrences(factor.occurrences)}
+                      <span className="ml-1.5 text-white/60">
+                        {EVIDENCE.factorPoints(factor.points)}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-[12.5px] leading-5 text-white/45">
+                {EVIDENCE.verdictNoSignals}
+              </p>
+            )}
+          </div>
+        )}
+
+        {tone === "clean" && !incomplete && (
+          <p className="text-[11.5px] leading-5 text-white/45">{EVIDENCE.verdictCleanNote}</p>
+        )}
+        <p className="text-[11px] leading-5 text-white/35">{EVIDENCE.verdictCaveat}</p>
+      </div>
+    </section>
+  );
+}
+
 function StatsCard({ report }: { report: ScanReport }) {
   const stats = report.stats;
   const totalRecords = Math.max(stats.evidenceRecords, 1);
@@ -335,7 +574,12 @@ function StatsCard({ report }: { report: ScanReport }) {
   // a completed check.
   const signaturesDetermined =
     stats.signatures.valid + stats.signatures.unsigned + stats.signatures.invalid;
-  const signatureCoverage = Math.round((signaturesDetermined / totalRecords) * 100);
+  // Clamp: signature counts are per-record observations and can outrun the
+  // evidence-record tally when the evidence set was truncated.
+  const signatureCoverage = Math.min(
+    100,
+    Math.max(0, Math.round((signaturesDetermined / totalRecords) * 100)),
+  );
   const hashesTotal = stats.hashes.present + stats.hashes.missing;
   const hashCoverage = hashesTotal > 0 ? Math.round((stats.hashes.present / hashesTotal) * 100) : 0;
 
@@ -578,6 +822,9 @@ export default function EvidenceView({ scanId, client = defaultClient, pollInter
   const [reportError, setReportError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
+  // The detailed evidence panels fetch on mount, so they stay unmounted
+  // until the reader opens Technical details. Collapse again on scan switch.
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const refreshedForRef = useRef<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const reduced = useReducedMotion() ?? false;
@@ -611,6 +858,10 @@ export default function EvidenceView({ scanId, client = defaultClient, pollInter
   useEffect(() => {
     setSelectedId(scanId);
   }, [scanId]);
+
+  useEffect(() => {
+    setDetailsOpen(false);
+  }, [activeScanId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -813,86 +1064,122 @@ export default function EvidenceView({ scanId, client = defaultClient, pollInter
           </div>
         )}
 
-        <section
-          id="evidence-summary"
-          className="grid scroll-mt-4 items-start gap-3.5 lg:grid-cols-[minmax(0,288px)_minmax(0,1fr)]"
-        >
-          <RiskCard report={report} />
-          <div className="flex min-w-0 flex-col gap-3.5">
-            <StatsCard report={report} />
-            {displayJob !== null && (
-              <MetaCard job={displayJob} generatedAt={report.generatedAt} />
-            )}
-          </div>
-        </section>
+        <VerdictCard report={report} job={displayJob} running={running} />
 
         {displayJob !== null && <JobNotices job={displayJob} />}
 
-        <ModuleStatusPanel client={client} scanId={activeScanId} />
-
-        <InvestigationDashboard
-          client={client}
-          scanId={activeScanId}
-          job={report.job}
-          findingsCount={report.findings.length}
-        />
-
-        <ScanHistoryPanel client={client} />
-
-        <AiInterpretationPanel client={client} scanId={activeScanId} />
-
-        <InvestigationReportPanel client={client} scanId={activeScanId} />
-
-        <HistoryChangesPanel client={client} scanId={activeScanId} />
-
-        <EmulatorEvidence
-          client={client}
-          scanId={activeScanId}
-          processCount={displayJob?.processCount ?? report.job.processCount}
-          partial={
-            running ||
-            (displayJob !== null &&
-              (displayJob.status === "COMPLETED_WITH_WARNINGS" ||
-                displayJob.warnings.length > 0 ||
-                displayJob.limitations.length > 0))
-          }
-        />
-
-        <StartupPersistencePanel client={client} scanId={activeScanId} />
-
-        <SecurityPosturePanel client={client} scanId={activeScanId} />
-
-        <IntegrityOverview client={client} scanId={activeScanId} />
-
-        <Panel id="evidence-findings" className="p-4 sm:p-5">
-          <PanelHeading
-            aside={
-              <span className="font-mono text-[10px] tabular-nums text-white/45">
-                {report.findings.length}
-              </span>
-            }
+        <section id="evidence-details" className="reading-panel scroll-mt-4 overflow-hidden">
+          <button
+            type="button"
+            data-testid="evidence-details-toggle"
+            aria-expanded={detailsOpen}
+            aria-controls="evidence-details-body"
+            onClick={() => setDetailsOpen((open) => !open)}
+            className="flex w-full items-center gap-3 px-4 py-4 text-left transition hover:bg-white/[0.025] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-300/50 sm:px-5"
           >
-            {CONSOLE.findingsLabel}
-          </PanelHeading>
-          <FindingsList client={client} scanId={activeScanId} />
-        </Panel>
-
-        <Panel id="evidence-inventory" className="p-4 sm:p-5">
-          <PanelHeading
-            aside={
-              <span className="font-mono text-[10px] tabular-nums text-white/45">
-                {report.stats.evidenceRecords}
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.04] text-white/60">
+              <ChevronDown
+                aria-hidden
+                className={`size-4 transition-transform duration-200 ${detailsOpen ? "rotate-180" : ""}`}
+              />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13px] font-medium text-white/85">
+                {EVIDENCE.detailsToggle}
               </span>
-            }
-          >
-            {CONSOLE.inventoryLabel}
-          </PanelHeading>
-          <EvidenceTable
-            client={client}
-            scanId={activeScanId}
-            totalProcesses={displayJob?.processCount ?? report.job.processCount}
-          />
-        </Panel>
+              <span className="mt-0.5 block text-[11px] leading-5 text-white/40">
+                {EVIDENCE.detailsHint}
+              </span>
+            </span>
+            <span className="shrink-0 font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
+              {detailsOpen ? EVIDENCE.detailsHide : EVIDENCE.detailsShow}
+            </span>
+          </button>
+
+          {detailsOpen && (
+            <div
+              id="evidence-details-body"
+              data-testid="evidence-details-body"
+              className="flex flex-col gap-4 border-t border-white/[0.07] p-4 sm:p-5"
+            >
+              <section className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,288px)_minmax(0,1fr)]">
+                <RiskCard report={report} />
+                <div className="flex min-w-0 flex-col gap-3.5">
+                  <StatsCard report={report} />
+                  {displayJob !== null && (
+                    <MetaCard job={displayJob} generatedAt={report.generatedAt} />
+                  )}
+                </div>
+              </section>
+
+              <ModuleStatusPanel client={client} scanId={activeScanId} />
+
+              <InvestigationDashboard
+                client={client}
+                scanId={activeScanId}
+                job={report.job}
+                findingsCount={report.findings.length}
+              />
+
+              <ScanHistoryPanel client={client} />
+
+              <AiInterpretationPanel client={client} scanId={activeScanId} />
+
+              <InvestigationReportPanel client={client} scanId={activeScanId} />
+
+              <HistoryChangesPanel client={client} scanId={activeScanId} />
+
+              <EmulatorEvidence
+                client={client}
+                scanId={activeScanId}
+                processCount={displayJob?.processCount ?? report.job.processCount}
+                partial={
+                  running ||
+                  (displayJob !== null &&
+                    (displayJob.status === "COMPLETED_WITH_WARNINGS" ||
+                      displayJob.warnings.length > 0 ||
+                      displayJob.limitations.length > 0))
+                }
+              />
+
+              <StartupPersistencePanel client={client} scanId={activeScanId} />
+
+              <SecurityPosturePanel client={client} scanId={activeScanId} />
+
+              <IntegrityOverview client={client} scanId={activeScanId} />
+
+              <Panel id="evidence-findings" className="p-4 sm:p-5">
+                <PanelHeading
+                  aside={
+                    <span className="font-mono text-[10px] tabular-nums text-white/45">
+                      {report.findings.length}
+                    </span>
+                  }
+                >
+                  {CONSOLE.findingsLabel}
+                </PanelHeading>
+                <FindingsList client={client} scanId={activeScanId} />
+              </Panel>
+
+              <Panel id="evidence-inventory" className="p-4 sm:p-5">
+                <PanelHeading
+                  aside={
+                    <span className="font-mono text-[10px] tabular-nums text-white/45">
+                      {report.stats.evidenceRecords}
+                    </span>
+                  }
+                >
+                  {CONSOLE.inventoryLabel}
+                </PanelHeading>
+                <EvidenceTable
+                  client={client}
+                  scanId={activeScanId}
+                  totalProcesses={displayJob?.processCount ?? report.job.processCount}
+                />
+              </Panel>
+            </div>
+          )}
+        </section>
       </div>
     );
   }
@@ -984,7 +1271,7 @@ export default function EvidenceView({ scanId, client = defaultClient, pollInter
 
           <div className="relative z-10 flex min-h-0 flex-1">
             {reportReady && (
-              <aside ref={railRef} className="no-scrollbar hidden w-44 shrink-0 overflow-y-auto border-r border-white/[0.06] lg:block">
+              <aside ref={railRef} className="reading-scroll hidden w-44 shrink-0 overflow-y-auto border-r border-white/[0.06] lg:block">
                 <nav aria-label={EVIDENCE.reportIndexLabel} className="flex flex-col gap-0.5 px-3 py-4">
                   <p className="px-3 pb-2.5 font-mono text-[9px] uppercase tracking-[0.22em] text-white/30">
                     {EVIDENCE.reportIndexLabel}
@@ -1021,7 +1308,7 @@ export default function EvidenceView({ scanId, client = defaultClient, pollInter
 
             <div
               ref={scrollRef}
-              className="no-scrollbar relative z-10 min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5"
+              className="reading-scroll relative z-10 min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5"
             >
               {content}
             </div>

@@ -653,6 +653,12 @@ function renderEvidence(client: ReturnType<typeof makeClient>, scanId: string | 
   );
 }
 
+async function openDetails() {
+  await screen.findByTestId("evidence-risk-score");
+  fireEvent.click(await screen.findByTestId("evidence-details-toggle"));
+  await screen.findByTestId("evidence-details-body");
+}
+
 describe("EvidenceView browser", () => {
   it("opens the newest recorded scan automatically", async () => {
     const client = makeClient();
@@ -702,7 +708,7 @@ describe("EvidenceView browser", () => {
 });
 
 describe("EvidenceView report", () => {
-  it("renders risk ring, factors, stats, metadata, findings, and evidence", async () => {
+  it("opens with a simple hacker verdict and does not mount the detail panels yet", async () => {
     const client = makeClient();
     renderEvidence(client, "scan-1");
 
@@ -710,24 +716,109 @@ describe("EvidenceView report", () => {
     expect(risk.textContent).toContain("44");
     expect(risk.textContent).toContain("/100");
     expect(risk.textContent).not.toContain("%");
+    expect(screen.getByTestId("evidence-verdict-title").textContent).toBe("Hacker signs found");
     expect(screen.getByText("Integrity risk score")).toBeTruthy();
     expect(screen.getAllByText("Elevated").length).toBeGreaterThan(0);
+    expect(screen.getByText("Top signals")).toBeTruthy();
+    expect(screen.getByText("svchost.exe runs outside System32")).toBeTruthy();
+    expect(screen.getByText("Processes scanned")).toBeTruthy();
+    expect(screen.getByText("Evidence records")).toBeTruthy();
+    expect(client.getScanReport).toHaveBeenCalledWith("scan-1");
+
+    // The heavy panels fetch on mount, so none of them may run until the
+    // reader opens Technical details.
+    expect(client.getEmulators).not.toHaveBeenCalled();
+    expect(client.getSecurity).not.toHaveBeenCalled();
+    expect(client.getStartup).not.toHaveBeenCalled();
+    expect(client.getIntegrity).not.toHaveBeenCalled();
+    expect(client.getModules).not.toHaveBeenCalled();
+    expect(client.getFindings).not.toHaveBeenCalled();
+    expect(client.getEvidence).not.toHaveBeenCalled();
+    expect(client.getOverview).not.toHaveBeenCalled();
+    expect(client.getInvestigationReport).not.toHaveBeenCalled();
+  });
+
+  it("says clearly when the scan found no hacker signs", async () => {
+    const client = makeClient();
+    client.getScanReport.mockResolvedValue(
+      reportFixture({
+        findings: [],
+        risk: { basis: "heuristic", score: 0, band: "LOW", factors: [] },
+        job: job({ findingsCount: 0 }),
+      }),
+    );
+    renderEvidence(client, "scan-1");
+
+    expect((await screen.findByTestId("evidence-verdict-title")).textContent).toBe(
+      "No hacker signs found",
+    );
+    expect(screen.getByText("This scan did not record any suspicious findings.")).toBeTruthy();
+    expect(screen.getByText("No suspicious signals were recorded.")).toBeTruthy();
+    expect(screen.getByTestId("evidence-risk-score").textContent).toContain("0");
+  });
+
+  it("calls out suspicious signs when the risk band is elevated without a severe finding", async () => {
+    const client = makeClient();
+    client.getScanReport.mockResolvedValue(
+      reportFixture({
+        findings: [],
+        risk: {
+          basis: "heuristic",
+          score: 24,
+          band: "MODERATE",
+          factors: [
+            {
+              id: "unsigned-executable-user-location",
+              label: "Unsigned executable in user-writable location",
+              occurrences: 2,
+              points: 19,
+            },
+          ],
+        },
+        job: job({ findingsCount: 0 }),
+      }),
+    );
+    renderEvidence(client, "scan-1");
+
+    expect((await screen.findByTestId("evidence-verdict-title")).textContent).toBe(
+      "Suspicious signs found",
+    );
+    expect(screen.getByText("Unsigned executable in user-writable location")).toBeTruthy();
+    expect(screen.getByText("+19")).toBeTruthy();
+  });
+
+  it("loads the full technical details only after expanding the toggle", async () => {
+    const client = makeClient();
+    renderEvidence(client, "scan-1");
+    await screen.findByTestId("evidence-risk-score");
+
+    const toggle = screen.getByTestId("evidence-details-toggle");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("Trace metadata")).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+
     expect(screen.getByText("System binary name outside System32")).toBeTruthy();
     expect(screen.getByText("+25")).toBeTruthy();
     expect(screen.getByText("Unsigned executable in user-writable location")).toBeTruthy();
     expect(screen.getByText("×2")).toBeTruthy();
-
-    expect(screen.getByText("Evidence records")).toBeTruthy();
     expect(screen.getByText("Not checked")).toBeTruthy();
     expect(screen.getByText("Hashed")).toBeTruthy();
     expect(screen.getByText("User-writable")).toBeTruthy();
     expect(screen.getByText("Trace metadata")).toBeTruthy();
     expect(screen.getByText("Started")).toBeTruthy();
-
-    expect(await screen.findByText("svchost.exe runs outside System32")).toBeTruthy();
     expect(await screen.findByText("svchost.exe")).toBeTruthy();
-    expect(client.getScanReport).toHaveBeenCalledWith("scan-1");
-    expect(screen.getByText("Heuristic score out of 100 from recorded evidence — not a percentage, probability or verdict. Findings are signals for human review.")).toBeTruthy();
+    expect(client.getEmulators).toHaveBeenCalledWith("scan-1");
+    expect(
+      screen.getByText(
+        "Heuristic score out of 100 from recorded evidence — not a percentage, probability or verdict. Findings are signals for human review.",
+      ),
+    ).toBeTruthy();
+
+    // Collapsing unmounts the panels again and does not re-render them.
+    fireEvent.click(toggle);
+    expect(screen.queryByText("Trace metadata")).toBeNull();
   });
 
   it("reports only determinate signature results as a determined percentage", async () => {
@@ -746,6 +837,7 @@ describe("EvidenceView report", () => {
     renderEvidence(client, "scan-1");
 
     await screen.findByTestId("evidence-risk-score");
+    await openDetails();
     // No signature status was established, so the tile must not claim that
     // anything was checked.
     expect(screen.getByText("0% signature status determined")).toBeTruthy();
@@ -795,6 +887,7 @@ describe("EvidenceView report", () => {
     client.getFindings.mockResolvedValue([integrityFinding()]);
     renderEvidence(client, "scan-1");
 
+    await openDetails();
     await screen.findByTestId("integrity-overview");
     expect(await screen.findByText("Verified reference available")).toBeTruthy();
     expect(screen.getByText("1 file assessed against the reference set")).toBeTruthy();
@@ -813,6 +906,7 @@ describe("EvidenceView report", () => {
   it("renders emulator discovery, file evidence and coverage from backend data", async () => {
     const client = makeClient();
     renderEvidence(client, "scan-1");
+    await openDetails();
 
     await screen.findByTestId("emulator-evidence");
     await waitFor(() => expect(client.getEmulators).toHaveBeenCalledWith("scan-1"));
@@ -844,6 +938,7 @@ describe("EvidenceView report", () => {
       }),
     );
     renderEvidence(client, "scan-1");
+    await openDetails();
 
     await screen.findByTestId("emulator-evidence");
     expect(await screen.findByText("Partial — review warnings")).toBeTruthy();
@@ -855,6 +950,7 @@ describe("EvidenceView report", () => {
       new ScannerApiError("BACKEND_UNREACHABLE", 0, "discovery down"),
     );
     renderEvidence(client, "scan-1");
+    await openDetails();
 
     await screen.findByTestId("emulator-evidence");
     expect(await screen.findByText("Could not load emulator discovery.")).toBeTruthy();
@@ -864,6 +960,7 @@ describe("EvidenceView report", () => {
   it("renders real Defender observations and exclusions from the backend", async () => {
     const client = makeClient();
     renderEvidence(client, "scan-1");
+    await openDetails();
 
     const panel = await screen.findByTestId("security-posture");
     // The panel fetches on mount, so the call is awaited explicitly: the
@@ -906,6 +1003,7 @@ describe("EvidenceView report", () => {
       },
     });
     renderEvidence(client, "scan-1");
+    await openDetails();
 
     const panel = await screen.findByTestId("security-posture");
     expect(await within(panel).findByText("Partially inspected")).toBeTruthy();
@@ -930,6 +1028,7 @@ describe("EvidenceView report", () => {
       offset: 0,
     });
     renderEvidence(client, "scan-1");
+    await openDetails();
 
     const panel = await screen.findByTestId("security-posture");
     expect(
@@ -946,6 +1045,7 @@ describe("EvidenceView report", () => {
       .mockRejectedValueOnce(new ScannerApiError("BACKEND_UNREACHABLE", 0, "security down"))
       .mockResolvedValue(securityFixture());
     renderEvidence(client, "scan-1");
+    await openDetails();
 
     const panel = await screen.findByTestId("security-posture");
     expect(await within(panel).findByText("Could not load the security posture.")).toBeTruthy();
@@ -957,6 +1057,7 @@ describe("EvidenceView report", () => {
   it("shows startup evidence with sources, unresolved commands and broken shortcuts", async () => {
     const client = makeClient();
     renderEvidence(client, "scan-1");
+    await openDetails();
 
     const panel = await screen.findByTestId("startup-persistence");
     expect(await within(panel).findByText("Partially inspected")).toBeTruthy();
@@ -982,6 +1083,7 @@ describe("EvidenceView report", () => {
       offset: 0,
     });
     renderEvidence(client, "scan-1");
+    await openDetails();
 
     const panel = await screen.findByTestId("startup-persistence");
     expect(
@@ -998,6 +1100,7 @@ describe("EvidenceView report", () => {
       .mockRejectedValueOnce(new ScannerApiError("BACKEND_UNREACHABLE", 0, "startup down"))
       .mockResolvedValue(startupFixture());
     renderEvidence(client, "scan-1");
+    await openDetails();
 
     const panel = await screen.findByTestId("startup-persistence");
     expect(await within(panel).findByText("Could not load startup evidence.")).toBeTruthy();
@@ -1028,6 +1131,7 @@ describe("EvidenceView report", () => {
       },
     });
     renderEvidence(client, "scan-1");
+    await openDetails();
 
     await screen.findByTestId("integrity-overview");
     expect(

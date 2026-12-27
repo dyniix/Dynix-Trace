@@ -7,6 +7,7 @@ import AiConfigPanel from "@/components/ui/ai-config-panel";
 import { Monogram, MonogramDefs } from "@/components/ui/monogram";
 import { SceneBoostContext } from "@/components/ui/scene-background";
 import { adoptRunningScan, startActiveScan, useActiveScan } from "@/lib/active-scan";
+import { isPerfLite } from "@/lib/device-perf";
 import { ScannerApiError, type ScanGameProfile } from "@/lib/scanner-api";
 import {
   AI_CONFIG,
@@ -94,6 +95,7 @@ function TraceButton({
 }
 
 function RotatingSeal({ active, reduced }: { active: boolean; reduced: boolean }) {
+  const lite = isPerfLite();
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.8, rotate: -14 }}
@@ -102,23 +104,27 @@ function RotatingSeal({ active, reduced }: { active: boolean; reduced: boolean }
       aria-hidden
       className="pointer-events-none absolute right-12 bottom-12 z-10 hidden size-52 xl:block"
     >
-      <PulsingBorder
-        className="absolute inset-0 size-full"
-        colors={["#22d3ee", "#f97316", "#67e8f9", "#0ea5e9"]}
-        colorBack="#00000000"
-        roundness={1}
-        thickness={0.08}
-        softness={0.7}
-        intensity={0.3}
-        bloom={0.9}
-        spots={4}
-        spotSize={0.5}
-        pulse={0.45}
-        smoke={0.15}
-        smokeSize={0.5}
-        aspectRatio="square"
-        speed={reduced ? 0 : active ? 1.6 : 0.4}
-      />
+      {lite ? (
+        <div className="absolute inset-0 rounded-full border border-cyan-300/25" />
+      ) : (
+        <PulsingBorder
+          className="absolute inset-0 size-full"
+          colors={["#22d3ee", "#f97316", "#67e8f9", "#0ea5e9"]}
+          colorBack="#00000000"
+          roundness={1}
+          thickness={0.08}
+          softness={0.7}
+          intensity={0.3}
+          bloom={0.9}
+          spots={4}
+          spotSize={0.5}
+          pulse={0.45}
+          smoke={0.15}
+          smokeSize={0.5}
+          aspectRatio="square"
+          speed={reduced ? 0 : active ? 1.6 : 0.4}
+        />
+      )}
       <svg viewBox="0 0 208 208" className="spin-slow absolute inset-0 size-full">
         <defs>
           <path
