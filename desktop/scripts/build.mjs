@@ -40,6 +40,8 @@ const APP_EXECUTABLE = `${APP_NAME}.exe`;
 const SETUP_NAME = `${APP_NAME} Setup`;
 const SETUP_EXECUTABLE = `${SETUP_NAME}.exe`;
 const RELEASE_DIR_NAME = `DYNIX-TRACE-Setup-${APP_VERSION}-win-x64`;
+// Multi-size PNG-in-ICO built from public/icon.svg (16/24/32/48/64/128/256).
+const APP_ICON_PATH = path.join(desktopRoot, 'assets', 'dynix-trace.ico');
 
 const requireFromDesktop = createRequire(path.join(desktopRoot, 'package.json'));
 const engine = requireFromDesktop('./installer-host/engine.cjs');
@@ -364,6 +366,7 @@ async function packageApp(appSrc) {
     path.join(desktopRoot, 'node_modules', 'electron', 'package.json'),
   ).version;
   const packageOut = path.join(buildRoot, 'out-app');
+  assert.ok(fs.existsSync(APP_ICON_PATH), `Application icon is missing: ${APP_ICON_PATH}`);
   const packagedPaths = await packager({
     dir: appSrc,
     name: APP_NAME,
@@ -377,6 +380,7 @@ async function packageApp(appSrc) {
     asar: true,
     prune: false,
     quiet: true,
+    icon: APP_ICON_PATH,
     win32metadata: {
       CompanyName: APP_NAME,
       FileDescription: APP_NAME,
@@ -472,6 +476,7 @@ async function packageInstaller(installerSrc, payloadRoot) {
     path.join(desktopRoot, 'node_modules', 'electron', 'package.json'),
   ).version;
   const packageOut = path.join(buildRoot, 'out-installer');
+  assert.ok(fs.existsSync(APP_ICON_PATH), `Setup icon is missing: ${APP_ICON_PATH}`);
   const packagedPaths = await packager({
     dir: installerSrc,
     name: SETUP_NAME,
@@ -485,6 +490,7 @@ async function packageInstaller(installerSrc, payloadRoot) {
     asar: true,
     prune: false,
     quiet: true,
+    icon: APP_ICON_PATH,
     win32metadata: {
       CompanyName: APP_NAME,
       FileDescription: SETUP_NAME,
