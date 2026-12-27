@@ -1,9 +1,8 @@
 # Phase 6A–6E — Real authentication
 
 Status: **implemented and tested against fakes and a local mock SMTP server;
-live Google and GitHub OAuth consent round trips verified in an isolated temp
-database on 2026-12-27; live SMTP provider handshake verified with a probe
-address (no real mailbox delivered)**.
+live Google and GitHub OAuth consent round trips and live SMTP password-reset
+delivery to a real mailbox verified in isolated temp databases on 2026-12-27**.
 
 Email verification was **removed by product decision**: DYNIX TRACE is a local
 desktop-style app with no cloud mail service, so a password account is usable
@@ -116,6 +115,8 @@ GitHub: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_CALLBACK_URL`
 
 ## Live verification (2026-12-27)
 
+### Google + GitHub OAuth
+
 - Environment: isolated backend on `127.0.0.1:3001` with
   `DATA_DIR=%TEMP%\opencode\dynix-live-auth-20261227` (fresh temp SQLite) and
   the Vite frontend on `127.0.0.1:5175`; real Google/GitHub client credentials
@@ -136,17 +137,30 @@ GitHub: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_CALLBACK_URL`
 - Temp servers, tabs and temp DB were removed after capture. No secrets,
   authorization codes, tokens or cookies were printed or committed.
 
+### Live SMTP password reset
+
+- Environment: isolated backend on `127.0.0.1:3001` with
+  `DATA_DIR=%TEMP%\opencode\dynix-smtp-live-20261227` (fresh temp SQLite),
+  loading the real `server/.env` with `EMAIL_PROVIDER=smtp` and Gmail
+  submission on `smtp.gmail.com:587` (STARTTLS; credentials never printed).
+  The real `server/.data/dynix-trace.sqlite` was untouched.
+- `GET /api/auth/providers` returned
+  `{"google":true,"github":true,"email":true,"emailDelivery":"smtp"}`.
+- Temp local account `dynixprime@gmail.com` registered (`201`); `POST
+  /api/auth/password/forgot` returned `202
+  {"status":"accepted","emailDelivered":true}` in about 5.0 s after Gmail
+  accepted `DATA`.
+- The reset email arrived in the `dynixprime@gmail.com` Gmail inbox: subject
+  `Reset your DYNIX TRACE password`, text body, reset link
+  `http://127.0.0.1:5175/#reset/<token>` (token not printed). Submitting that
+  token to `POST /api/auth/password/reset` returned `200 {"ok":true}`, login
+  with the new password returned `200`, the temp DB token row had
+  `consumed_at` set, and reusing the token returned `400`.
+- Temp server stopped and temp DB removed after capture; server logs contained
+  no errors or credentials.
+
 ## Not verified (stated, not simulated)
 
-- Live delivery with valid provider credentials: the SMTP transport ships and
-  is covered against a local mock submission server (`server/tests/smtp.test.ts`);
-  live STARTTLS (`smtp.gmail.com:587`, `smtp-mail.outlook.com:587`,
-  `smtp.zoho.com:587`) and implicit TLS (`smtp.gmail.com:465`) paths were
-  verified against real submission endpoints with a probe address, reaching
-  AUTH and failing closed on `535` (`emailDelivered: false`, no crash), but no
-  provider credentials are committed so no message has been delivered to a real
-  mailbox. With `none`/`file` reset links are readable only from the local dev
-  outbox.
 - Per-scan authorization/ownership (session gating only).
 
 ## Security controls

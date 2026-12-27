@@ -237,20 +237,19 @@ technical detail and API table.
   (`LEGAL_DOCUMENT_SUITE_VERSION = '1.0.0-draft'`) with entity, jurisdiction,
   contact, address, date and license placeholders awaiting counsel review.
 - **Live OAuth / SMTP verification:** Google and GitHub OAuth consent round
-  trips were verified end to end on 2026-12-27 in an isolated temporary DB with
-  real provider credentials (not committed). Live SMTP delivery to a real
-  mailbox still awaits valid provider credentials (the transport ships, is
-  tested against a local mock server, and its STARTTLS / implicit TLS and
-  AUTH-rejection paths were verified against live Gmail, Outlook and Zoho
-  submission endpoints with a probe address). Not live-verified: a verified
-  vendor hash baseline (none exists in the repo; comparisons stay
-  informational); genuine live installations of all four supported emulator
-  families also remain unverified (only the owner's MSI 5-family EveStacks
-  install exists on this machine). Discovery recognises the real-world
-  installer variants (`BlueStacks_bgp64` / "BlueStacks (64-bit)" for
-  BlueStacks 4, `BlueStacks_msi2` for MSI App Player 4, `BlueStacks_nxt`
-  for BlueStacks 5, `BlueStacks_msi5` for MSI App Player 5), but fixtures
-  are not a substitute for a genuine install from each family.
+  trips and Gmail SMTP password-reset delivery (STARTTLS on `smtp.gmail.com:587`
+  through `EMAIL_PROVIDER=smtp`) were verified end to end on 2026-12-27 in
+  isolated temporary DBs with the configured credentials (not committed). The
+  reset email arrived in the Gmail inbox, its link completed the reset, and the
+  token was rejected on reuse. Not live-verified: a verified vendor hash
+  baseline (none exists in the repo; comparisons stay informational); genuine
+  live installations of all four supported emulator families also remain
+  unverified (only the owner's MSI 5-family EveStacks install exists on this
+  machine). Discovery recognises the real-world installer variants
+  (`BlueStacks_bgp64` / "BlueStacks (64-bit)" for BlueStacks 4,
+  `BlueStacks_msi2` for MSI App Player 4, `BlueStacks_nxt` for BlueStacks 5,
+  `BlueStacks_msi5` for MSI App Player 5), but fixtures are not a substitute
+  for a genuine install from each family.
 - **Scanner coverage:** process metadata collection is sequential and can be
   slow on large process lists; baseline comparisons are informational until a
   trusted reference set is supplied. Scan modules honestly report skipped,

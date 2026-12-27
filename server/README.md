@@ -692,7 +692,9 @@ the query string.
 Live Google and GitHub OAuth consent round trips were verified on 2026-12-27 in
 an isolated temp DB with the configured provider credentials: both callbacks
 returned 302, `/api/auth/me` returned 200, both temp users and OAuth identities
-were created with `email_verified=1`, and both sessions were issued.
+were created with `email_verified=1`, and both sessions were issued. Live SMTP
+password-reset delivery through the configured Gmail account was also verified
+the same day in a separate isolated temp DB (see Email delivery below).
 
 ### Email delivery
 
@@ -716,12 +718,17 @@ is only for a local relay or test harness. A send reports
 or authentication failures return `emailDelivered: false`. The transport is
 implemented with Node's `net`/`tls` modules - no extra mail dependency, no
 credentials in responses or logs. `/api/auth/providers` reports
-`emailDelivery: "smtp"` once configured. Verified live against real submission
-endpoints without a mailbox: `smtp.gmail.com:587` (STARTTLS), `smtp.gmail.com:465`
-(implicit TLS), `smtp-mail.outlook.com:587` and `smtp.zoho.com:587` all
-completed TLS/EHLO and reached AUTH, and rejected the probe credentials with
-`535` (reported as `emailDelivered: false`, no crash, no leaked values).
-Actual delivery still needs a real provider account's credentials.
+`emailDelivery: "smtp"` once configured. Live delivery was verified on
+2026-12-27 with the configured Gmail account in an isolated temp DB:
+`EMAIL_PROVIDER=smtp`, `smtp.gmail.com:587` STARTTLS, `POST
+/api/auth/password/forgot` returned `202 {"status":"accepted","emailDelivered":true}`
+in about 5.0 s, the reset email arrived in the Gmail inbox, the emailed token
+completed `POST /api/auth/password/reset` (`200`) and login with the new
+password (`200`), and token reuse was rejected (`400`); the real local database
+was untouched. Earlier live probes against `smtp.gmail.com:587`,
+`smtp.gmail.com:465`, `smtp-mail.outlook.com:587` and `smtp.zoho.com:587` also
+verified the fail-closed `535` path (`emailDelivered: false`, no crash, no
+leaked values).
 
 ### Security notes
 

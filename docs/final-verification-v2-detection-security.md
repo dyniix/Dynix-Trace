@@ -114,7 +114,9 @@ Remaining risks (disclosed, not hidden):
   instance, which matches the single-process local deployment.
 
 **Update (2026-12-27):** the SMTP transport now ships
-(`server/src/auth/smtp.ts`; live probe handshake verified, real mailbox delivery
-still awaits provider credentials) and live Google and GitHub OAuth consent
-round trips were verified in an isolated temp DB — see
-`DYNIX-TRACE-FINAL-VERIFICATION-REPORT.md` section 16.
+(`server/src/auth/smtp.ts`) and live password-reset delivery to a real Gmail
+mailbox was verified end to end in an isolated temp DB (Gmail accepted the
+message, the inbox received the reset link, the token reset succeeded, login
+with the new password succeeded, and reuse was rejected). Live Google and
+GitHub OAuth consent round trips were also verified in an isolated temp DB —
+see `DYNIX-TRACE-FINAL-VERIFICATION-REPORT.md` sections 16 and 17.
