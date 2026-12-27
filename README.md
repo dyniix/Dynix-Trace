@@ -236,11 +236,14 @@ technical detail and API table.
   (`LEGAL_DOCUMENT_SUITE_VERSION = '1.0.0-draft'`) with entity, jurisdiction,
   contact, address, date and license placeholders awaiting counsel review.
 - **Not live-verified here:** Google/GitHub OAuth round trips (no credentials
-  committed), live SMTP delivery to a real provider (the transport ships and
-  is tested against a local mock server; no provider credentials are
-  committed), a verified vendor hash baseline (none exists in the repo;
-  comparisons stay informational) and verified live installations across all
-  four supported emulator families (BlueStacks 5/4 and MSI App Player 5/4).
+  committed), live SMTP delivery with valid provider credentials (the transport
+  ships, is tested against a local mock server, and its STARTTLS / implicit TLS
+  and AUTH-rejection paths were verified against live Gmail, Outlook and Zoho
+  submission endpoints with a probe address; no real mailbox is configured) and
+  a verified vendor hash baseline (none exists in the repo; comparisons stay
+  informational); genuine live installations of all four supported emulator
+  families also remain unverified (only the owner's MSI 5-family EveStacks
+  install exists on this machine).
 - **Scanner coverage:** process metadata collection is sequential and can be
   slow on large process lists; baseline comparisons are informational until a
   trusted reference set is supplied. Scan modules honestly report skipped,

@@ -104,10 +104,15 @@ GitHub: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_CALLBACK_URL`
 ## Not verified (stated, not simulated)
 
 - Real Google and GitHub authorization round trips.
-- Live delivery to a real email provider: the SMTP transport ships and is
-  covered against a local mock submission server (`server/tests/smtp.test.ts`),
-  but no provider credentials are committed; with `none`/`file` reset links
-  are readable only from the local dev outbox.
+- Live delivery with valid provider credentials: the SMTP transport ships and
+  is covered against a local mock submission server (`server/tests/smtp.test.ts`);
+  live STARTTLS (`smtp.gmail.com:587`, `smtp-mail.outlook.com:587`,
+  `smtp.zoho.com:587`) and implicit TLS (`smtp.gmail.com:465`) paths were
+  verified against real submission endpoints with a probe address, reaching
+  AUTH and failing closed on `535` (`emailDelivered: false`, no crash), but no
+  provider credentials are committed so no message has been delivered to a real
+  mailbox. With `none`/`file` reset links are readable only from the local dev
+  outbox.
 - Per-scan authorization/ownership (session gating only).
 
 ## Security controls

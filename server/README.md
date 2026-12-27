@@ -702,8 +702,12 @@ is only for a local relay or test harness. A send reports
 or authentication failures return `emailDelivered: false`. The transport is
 implemented with Node's `net`/`tls` modules - no extra mail dependency, no
 credentials in responses or logs. `/api/auth/providers` reports
-`emailDelivery: "smtp"` once configured. Live delivery to a real provider
-still needs that provider's credentials.
+`emailDelivery: "smtp"` once configured. Verified live against real submission
+endpoints without a mailbox: `smtp.gmail.com:587` (STARTTLS), `smtp.gmail.com:465`
+(implicit TLS), `smtp-mail.outlook.com:587` and `smtp.zoho.com:587` all
+completed TLS/EHLO and reached AUTH, and rejected the probe credentials with
+`535` (reported as `emailDelivered: false`, no crash, no leaked values).
+Actual delivery still needs a real provider account's credentials.
 
 ### Security notes
 
