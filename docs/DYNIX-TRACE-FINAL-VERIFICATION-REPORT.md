@@ -1,6 +1,6 @@
 # DYNIX TRACE — Final Verification Report (V1–V4)
 
-Date: 2026-10-21 (base V1-V4 report); desktop addendum 2026-12-26
+Date: 2026-10-21 (base V1-V4 report); desktop addendum 2026-12-26; four-family emulator addendum 2026-12-27
 Repository: `dyniix/Dynix-Trace` (public)
 Branch `main` · Base verified commit `87c441d` · desktop release work published in the public source commit under the MIT License
 
@@ -525,7 +525,7 @@ collectors actually observed.
   "Draft - Counsel Review Required"); entity, jurisdiction, contact, address,
   date and license placeholders remain for legal counsel to complete.
 - **Not live-verified here:** Google/GitHub OAuth round trips, SMTP delivery,
-  a trusted vendor baseline and actual emulator 5.4 hardware.
+  a trusted vendor baseline and actual emulator 4.x/5.x hardware.
 - **Final rebuild verified:** the 15:59 final build passed the packaged setup
   self-test (24/24 + embedded app 22/22), interactive E2E (`ok: true`, 21 steps,
   70.2 s) and Electron Docs/Evidence UI harness; earlier attempts had failed
@@ -546,3 +546,61 @@ was re-applied after an accidental restore from `Documents\opengl32.rar`. Do
 not copy the ReShade `opengl32.dll` back. Evidence: a 7m14s stable run
 (19:10:59–19:18:13) after the first fix, and a new run started 20:06:36 with
 no crash dumps after 19:43:32 at the 20:09 check.
+
+## 14. Four-family emulator major-line update (2026-12-27)
+
+The previous product-level emulator model (BlueStacks 5.4 target string,
+BlueStacks 5/4 plus a single unfamilied `msi-app-player` target and `"any"`
+version match) was replaced with four major-line families:
+
+| Family | Display label | Target major |
+|---|---|---|
+| `bluestacks-5` | BlueStacks 5 | `5` |
+| `bluestacks-4` | BlueStacks 4 | `4` |
+| `msi-5` | MSI App Player 5 | `5` |
+| `msi-4` | MSI App Player 4 | `4` |
+
+- Version matching is now major-line (`5.x` / `4.x`) for both vendors;
+  `"5.4"` and `"any"` no longer exist as targets.
+- MSI classification uses explicit key/name/version evidence: `BlueStacks_msi5`
+  or `MSI App Player 5...` resolves to `msi-5`; `BlueStacks_msi4` or
+  `MSI App Player 4...` resolves to `msi-4`. A generic `MSI App Player` name
+  resolves its major from key/name/version evidence and stays unresolved when
+  the evidence is insufficient or conflicting. Explicit key evidence wins over
+  a decoy version (a `BlueStacks_msi5` installation reporting `6.99.99.999`
+  resolves to `msi-5` with `VERSION_MISMATCH`).
+- Legacy database rows are normalized at read time only (`server/src/scanner/legacy-emulator.ts`),
+  never rewritten in SQLite: installations, discovery results, file evidence,
+  integrity assessments, coverage records, baseline entries/comparisons,
+  historical changes and investigation reports. Historical evidence IDs, change
+  IDs and baseline `changeId` cross-references are preserved. Migration 7 is a
+  metadata-only no-op documenting the major-line model.
+- Legacy environment copy has two historical variants normalized to the current
+  four-family sentence. `normalizeLegacyItemKey` rewrites only the leading
+  `path:`/`registry:`/`emulator:` family token so literal `msi-app-player`
+  segments inside paths are untouched.
+- Real-DB verification on `server/.data/dynix-trace.sqlite`: BlueStacks 5.22
+  normalizes to `bluestacks-5`/`MATCH`/`CONFIRMED`; decoy MSI `BlueStacks_msi5`
+  6.99 normalizes to `msi-5`/`MISMATCH`/`VERSION_MISMATCH`; discovery outcomes,
+  coverage (`Emulator MSI App Player 5`, target `5`), baseline entries and
+  comparisons, history changes and five stored investigation reports normalize
+  correctly. Report coverage `discoveredProducts` uses current-scan
+  installations only (`BlueStacks 5, MSI App Player 5`, no duplication).
+  Four pre-existing old-schema report rows still fail to parse because they
+  lack fields (`gameProfile`, `gameCoverage`, `coverage`); this predates the
+  normalization and is not a regression (the endpoint rebuilds reports).
+- Defect fixed during this pass: an intermediate junction under the installation
+  root makes Windows `lstat`/`realpath` fail with `UNKNOWN` on Node v26.13.1;
+  the collector previously left unresolved paths labelled `WITHIN_ROOT`. It now
+  records `OUTSIDE_ROOT` with `path: null` and a failed hash.
+- Verification: frontend **17 files / 149 tests passed**; server **611 passed +
+  1 skipped / 612** (including the new 10-test `legacy-emulator.test.ts`);
+  root and server typechecks clean; desktop **15/15**; installer UI lint clean;
+  production build clean (JS 462.52 kB / 145.77 kB gzip, CSS 124.35 kB / 20.61 kB
+  gzip).
+- Public installer remains held (unsigned); active legal copy updated to the
+  four-family wording; legal documents remain `1.0.0-draft`.
+- Unverified here: live installations of all four families (BlueStacks 4/5 and
+  MSI App Player 4/5) are not present on this machine; family detection is
+  fixture-tested and real-install evidence covers BlueStacks 5.x plus the MSI
+  6.99 decoy.

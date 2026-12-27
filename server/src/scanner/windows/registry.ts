@@ -37,7 +37,7 @@ foreach ($view in $views) {
           $props = Get-ItemProperty -LiteralPath $key.PSPath -ErrorAction Stop
           if ($null -eq $props.DisplayName -or [string]::IsNullOrWhiteSpace([string]$props.DisplayName)) { continue }
           $haystack = ([string]$props.DisplayName + ' ' + [string]$key.PSChildName)
-          if (-not (($haystack -match '(?i)bluestacks') -or (($haystack -match '(?i)msi') -and ($haystack -match '(?i)player')))) { continue }
+          if (-not (($haystack -match '(?i)bluestacks') -or (($haystack -match '(?i)msi') -and (($haystack -match '(?i)player') -or ($haystack -match '(?i)msi[\\s_-]?[45]'))))) { continue }
           $version = $null; if ($null -ne $props.DisplayVersion) { $version = [string]$props.DisplayVersion }
           $publisher = $null; if ($null -ne $props.Publisher) { $publisher = [string]$props.Publisher }
           $location = $null; if ($null -ne $props.InstallLocation) { $location = [string]$props.InstallLocation }

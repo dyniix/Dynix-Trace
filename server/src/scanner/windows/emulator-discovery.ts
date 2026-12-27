@@ -17,7 +17,11 @@ export const EMULATOR_DISCOVERY_VERSION = WINDOWS_SCANNER_VERSION;
 const PRODUCT_MARKER_FILE = "HD-Player.exe";
 
 const MSI_APP_PLAYER_PATTERN = /msi\s+app\s+player/i;
-const MSI_PRODUCT_KEY_PATTERN = /msi[\s_-]?(?:app[\s_-]?player|5)/i;
+const MSI_5_NAME_PATTERN = /msi\s+app\s+player\s+5(?:\s|$|[.,(_-])/i;
+const MSI_4_NAME_PATTERN = /msi\s+app\s+player\s+4(?:\s|$|[.,(_-])/i;
+const MSI_5_KEY_PATTERN = /(?:^|[\s_-])msi(?:[\s_-]*(?:app[\s_-]*)?player)?[\s_-]?5$/i;
+const MSI_4_KEY_PATTERN = /(?:^|[\s_-])msi(?:[\s_-]*(?:app[\s_-]*)?player)?[\s_-]?4$/i;
+const MSI_KEY_PATTERN = /(?:^|[\s_-])msi(?:[\s_-]*(?:app[\s_-]*)?player)?(?:$|[\s_-])/i;
 const BLUESTACKS_5_NAME_PATTERNS = [
   /^bluestacks\s+5(?:\s|$|[.,(_-])/i,
   /bluestacks\s+app\s+player\s+5/i,
@@ -29,39 +33,82 @@ const BLUESTACKS_4_NAME_PATTERNS = [
 const BLUESTACKS_5_KEY_PATTERN = /^bluestacks[\s_-]?nxt$/i;
 const BLUESTACKS_4_KEY_PATTERN = /^bluestacks(?:[\s_-]?4)?$/i;
 
+function majorFamilyFromVersion(displayVersion: string | null | undefined): 4 | 5 | null {
+  if (typeof displayVersion !== "string") {
+    return null;
+  }
+  const trimmed = displayVersion.trim();
+  const match = /^v?(\d{1,5})(?:\.|$)/i.exec(trimmed);
+  if (match === null) {
+    return null;
+  }
+  const major = Number(match[1]);
+  return major === 5 ? 5 : major === 4 ? 4 : null;
+}
+
 /**
- * Maps an uninstall entry to a supported emulator family. Product identity
- * is decided by the vendor's product name and uninstall key name, never by
- * inferred shared components: publisher metadata is not a discriminator
- * because BlueStacks-family products can share a publisher, and display
- * names are frequently tampered with (this machine's real entry is named
- * just "BlueStacks"). MSI App Player is matched before BlueStacks so a
- * BlueStacks-based entry can never be mislabeled as MSI; an entry whose
- * display name and key disagree about the family is left unclassified
- * instead of guessed. BlueStacks 5 and 4 are distinguished by the version
- * in the product name and the vendor install key (`BlueStacks_nxt` is 5,
- * `BlueStacks`/`BlueStacks4` is 4).
+ * Maps an uninstall entry to one of the four supported emulator families.
+ * Product identity is decided by the vendor's product name and uninstall
+ * key name, never by inferred shared components: publisher metadata is not a
+ * discriminator because BlueStacks-family products can share a publisher,
+ * and display names are frequently tampered with (this machine's real entry
+ * is named just "BlueStacks"). MSI App Player is matched before BlueStacks
+ * so a BlueStacks-based entry can never be mislabeled as MSI; an entry whose
+ * display name and key disagree about the family or major line is left
+ * unclassified instead of guessed.
+ *
+ * Explicit evidence wins over the reported product version: a decoy
+ * `BlueStacks_msi5` key with version `6.99.99.999` classifies as `msi-5`
+ * and later reports a version mismatch. A generic "MSI App Player" name is
+ * resolved to the 5 or 4 line by an explicit key or product-name major,
+ * otherwise by the reported display version; without any major evidence it
+ * is left unclassified rather than assigned a product-level target.
  */
 export function classifyUninstallProduct(
   displayName: string,
   keyName: string,
+  displayVersion: string | null = null,
 ): EmulatorFamily | null {
   const name = displayName.trim();
   const key = keyName.trim();
   const msiName = MSI_APP_PLAYER_PATTERN.test(name);
-  const msiKey = MSI_PRODUCT_KEY_PATTERN.test(key);
+  const msiNameMajor = msiName
+    ? MSI_5_NAME_PATTERN.test(name)
+      ? 5
+      : MSI_4_NAME_PATTERN.test(name)
+        ? 4
+        : null
+    : null;
+  const msiKeyMajor = MSI_5_KEY_PATTERN.test(key)
+    ? 5
+    : MSI_4_KEY_PATTERN.test(key)
+      ? 4
+      : null;
+  const msiKey = msiKeyMajor !== null || MSI_KEY_PATTERN.test(key);
   const bs5Name = BLUESTACKS_5_NAME_PATTERNS.some((pattern) => pattern.test(name));
   const bs4Name = BLUESTACKS_4_NAME_PATTERNS.some((pattern) => pattern.test(name));
   const bs5Key = BLUESTACKS_5_KEY_PATTERN.test(key);
   const bs4Key = BLUESTACKS_4_KEY_PATTERN.test(key);
   const blueStacksName = /bluestacks/i.test(name);
 
-  if (msiName) {
-    // "MSI App Player" under a BlueStacks key is conflicting evidence.
-    return bs5Key || bs4Key ? null : "msi-app-player";
-  }
-  if (/msi/i.test(name)) {
+  if (/msi/i.test(name) && !msiName) {
     return null;
+  }
+  if (msiName || msiKey) {
+    // An MSI identity under a pure BlueStacks key or a BlueStacks display
+    // name is conflicting evidence, not a guessable product.
+    if (bs5Key || bs4Key || blueStacksName) {
+      return null;
+    }
+    if (msiNameMajor !== null && msiKeyMajor !== null && msiNameMajor !== msiKeyMajor) {
+      return null;
+    }
+    const resolvedMajor =
+      msiNameMajor ?? msiKeyMajor ?? majorFamilyFromVersion(displayVersion);
+    if (resolvedMajor === null) {
+      return null;
+    }
+    return resolvedMajor === 5 ? "msi-5" : "msi-4";
   }
   if (bs5Name) {
     return msiKey || bs4Key ? null : "bluestacks-5";
@@ -74,9 +121,6 @@ export function classifyUninstallProduct(
   }
   if (bs4Key) {
     return msiKey ? null : "bluestacks-4";
-  }
-  if (msiKey) {
-    return blueStacksName ? null : "msi-app-player";
   }
   return null;
 }
@@ -105,7 +149,8 @@ export function knownLocationDirectories(
     for (const candidate of [
       { family: "bluestacks-5" as const, directory: join(root, "BlueStacks_nxt") },
       { family: "bluestacks-4" as const, directory: join(root, "BlueStacks") },
-      { family: "msi-app-player" as const, directory: join(root, "BlueStacks_msi5") },
+      { family: "msi-5" as const, directory: join(root, "BlueStacks_msi5") },
+      { family: "msi-4" as const, directory: join(root, "BlueStacks_msi4") },
     ]) {
       const key = candidate.directory.toLowerCase();
       if (seen.has(key)) {
@@ -194,7 +239,11 @@ export function createWindowsEmulatorDiscoveryCollector(
       // such entries the directory cannot be attributed to one of them.
       const unlocatedPerFamily = new Map<EmulatorFamily, number>();
       for (const entry of registryOutcome.entries) {
-        const family = classifyUninstallProduct(entry.displayName, entry.keyName);
+        const family = classifyUninstallProduct(
+          entry.displayName,
+          entry.keyName,
+          entry.displayVersion,
+        );
         if (family === null || entry.installLocation !== null) {
           continue;
         }
@@ -203,7 +252,11 @@ export function createWindowsEmulatorDiscoveryCollector(
 
       const attributedHints = new Set<EmulatorFamily>();
       for (const entry of registryOutcome.entries) {
-        const family = classifyUninstallProduct(entry.displayName, entry.keyName);
+        const family = classifyUninstallProduct(
+          entry.displayName,
+          entry.keyName,
+          entry.displayVersion,
+        );
         if (family === null) {
           continue;
         }

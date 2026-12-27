@@ -127,19 +127,23 @@ test("a confirmed BlueStacks 5 installation merges registry and location observa
   assert.equal(result.discovery.unresolvedVersionCount, 0);
   assert.equal(result.discovery.provenance, "windows-native");
   const bs5 = result.discovery.targets.find((target) => target.family === "bluestacks-5");
-  const msi = result.discovery.targets.find((target) => target.family === "msi-app-player");
+  const msi = result.discovery.targets.find((target) => target.family === "msi-5");
   assert.equal(bs5?.outcome, "CONFIRMED");
   assert.equal(bs5?.installationCount, 1);
   assert.equal(msi?.outcome, "NOT_DETECTED");
+  assert.deepEqual(
+    result.discovery.targets.map((target) => target.family),
+    ["bluestacks-5", "bluestacks-4", "msi-5", "msi-4"],
+  );
   assert.deepEqual(parseEmulatorDiscoveryContract(result.discovery), result.discovery);
 });
 
-test("the MSI App Player family is detected independently from BlueStacks 5", () => {
+test("the MSI App Player 5 family is detected independently from BlueStacks 5", () => {
   const result = normalizeEmulatorDiscovery(
     rawDiscovery([
       bs5Observation(),
       bs5Observation({
-        family: "msi-app-player",
+        family: "msi-5",
         source: "registry-hkcu",
         displayName: "MSI App Player",
         observedVersion: "5.4.100.1054",
@@ -151,10 +155,11 @@ test("the MSI App Player family is detected independently from BlueStacks 5", ()
   );
 
   assert.equal(result.installations.length, 2);
-  const msi = result.installations.find((installation) => installation.family === "msi-app-player");
+  const msi = result.installations.find((installation) => installation.family === "msi-5");
   assert.equal(msi?.category, "CONFIRMED");
-  assert.equal(msi?.productName, "MSI App Player");
-  const msiOutcome = result.discovery.targets.find((target) => target.family === "msi-app-player");
+  assert.equal(msi?.productName, "MSI App Player 5");
+  assert.equal(msi?.targetVersion, "5");
+  const msiOutcome = result.discovery.targets.find((target) => target.family === "msi-5");
   assert.equal(msiOutcome?.outcome, "CONFIRMED");
 });
 
@@ -188,7 +193,7 @@ test("a non-identifying display name is disclosed and keyed evidence is reviewed
   const result = normalizeEmulatorDiscovery(
     rawDiscovery([
       bs5Observation({
-        family: "msi-app-player",
+        family: "msi-5",
         displayName: "ΞVΞ Stacks",
         observedVersion: "6.99.99.999",
         installPath: null,
@@ -199,7 +204,7 @@ test("a non-identifying display name is disclosed and keyed evidence is reviewed
   );
 
   const installation = result.installations[0];
-  assert.equal(installation.family, "msi-app-player");
+  assert.equal(installation.family, "msi-5");
   assert.equal(installation.observedVersion, "6.99.99.999");
   assert.ok(
     installation.limitations.some((line) => line.includes("relied on the uninstall key")),
@@ -234,7 +239,7 @@ test("a directory-only hint is inferred evidence, not an installation proof", ()
   const result = normalizeEmulatorDiscovery(
     rawDiscovery([
       {
-        family: "msi-app-player",
+        family: "msi-5",
         source: "known-install-location",
         installPath: "C:\\Program Files\\BlueStacks_msi5",
       },
@@ -247,7 +252,7 @@ test("a directory-only hint is inferred evidence, not an installation proof", ()
   assert.equal(installation.category, "VERSION_UNRESOLVED");
   assert.equal(installation.observations[0].source, "known-install-location");
   assert.ok(installation.limitations.some((line) => line.includes("discovery hint")));
-  const outcome = result.discovery.targets.find((target) => target.family === "msi-app-player");
+  const outcome = result.discovery.targets.find((target) => target.family === "msi-5");
   assert.equal(outcome?.outcome, "VERSION_UNRESOLVED");
 });
 
@@ -502,13 +507,64 @@ test("coverage still reports a different major version as a mismatch", () => {
   assert.ok(coverage.missingEvidence.some((line) => line.includes("not the supported target (5)")));
 });
 
-test("MSI App Player uses product-level version support without assuming a BlueStacks major", () => {
+test("MSI App Player 5 and 4 are separate major-line targets", () => {
   const result = normalizeEmulatorDiscovery(
     rawDiscovery([
       bs5Observation({
-        family: "msi-app-player",
+        family: "msi-5",
         displayName: "MSI App Player",
         observedVersion: "5.4.100.1054",
+        installPath: "C:\\Program Files\\BlueStacks_msi5",
+        registryKey: "BlueStacks_msi5",
+      }),
+      bs5Observation({
+        family: "msi-4",
+        source: "registry-hklm-32",
+        displayName: "MSI App Player 4",
+        observedVersion: "4.280.0.1022",
+        installPath: "C:\\Program Files\\BlueStacks_msi4",
+        registryKey: "BlueStacks_msi4",
+      }),
+    ]),
+    CONTEXT,
+  );
+
+  const msi5 = result.installations.find((installation) => installation.family === "msi-5");
+  const msi4 = result.installations.find((installation) => installation.family === "msi-4");
+  assert.equal(msi5?.productName, "MSI App Player 5");
+  assert.equal(msi5?.targetVersion, "5");
+  assert.equal(msi5?.versionMatch, "MATCH");
+  assert.equal(msi5?.category, "CONFIRMED");
+  assert.equal(msi4?.productName, "MSI App Player 4");
+  assert.equal(msi4?.targetVersion, "4");
+  assert.equal(msi4?.versionMatch, "MATCH");
+  assert.equal(msi4?.category, "CONFIRMED");
+  assert.equal(
+    emulatorCoverageDetails(msi5, "5").compatibilityStatus,
+    "SUPPORTED_TARGET",
+  );
+  assert.equal(
+    emulatorCoverageDetails(msi4, "4").compatibilityStatus,
+    "SUPPORTED_TARGET",
+  );
+  assert.equal(
+    result.discovery.targets.find((target) => target.family === "msi-5")?.outcome,
+    "CONFIRMED",
+  );
+  assert.equal(
+    result.discovery.targets.find((target) => target.family === "msi-4")?.outcome,
+    "CONFIRMED",
+  );
+});
+
+test("an explicit MSI key keeps its major line even when the version is a decoy", () => {
+  const result = normalizeEmulatorDiscovery(
+    rawDiscovery([
+      bs5Observation({
+        family: "msi-5",
+        source: "registry-hkcu",
+        displayName: "ΞVΞ Stacks",
+        observedVersion: "6.99.99.999",
         installPath: "C:\\Program Files\\BlueStacks_msi5",
         registryKey: "BlueStacks_msi5",
       }),
@@ -517,8 +573,20 @@ test("MSI App Player uses product-level version support without assuming a BlueS
   );
 
   const installation = result.installations[0];
-  assert.equal(installation.targetVersion, "any");
-  assert.equal(installation.versionMatch, "MATCH");
-  assert.equal(installation.category, "CONFIRMED");
-  assert.ok(installation.limitations.some((line) => line.includes("product level")));
+  assert.equal(installation.family, "msi-5");
+  assert.equal(installation.productName, "MSI App Player 5");
+  assert.equal(installation.targetVersion, "5");
+  assert.equal(installation.versionMatch, "MISMATCH");
+  assert.equal(installation.category, "VERSION_MISMATCH");
+  assert.equal(
+    result.discovery.targets.find((target) => target.family === "msi-5")?.outcome,
+    "VERSION_MISMATCH",
+  );
+  assert.ok(
+    installation.limitations.some((line) => line.includes("relied on the uninstall key")),
+  );
+  assert.equal(
+    installation.limitations.some((line) => line.includes("product level")),
+    false,
+  );
 });

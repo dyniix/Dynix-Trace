@@ -224,7 +224,7 @@ export const PRIVACY_DATA_CATEGORIES: readonly DataCategoryDisclosure[] = [
     id: 'emulator-related-metadata',
     category: '5. Emulator-Related Metadata',
     collectedStatus:
-      'Read by the installed scanner for supported MSI App Player 5.4 and BlueStacks 5.4 environments when relevant; not collected by Setup.',
+      'Read by the installed scanner for supported BlueStacks 5, BlueStacks 4, MSI App Player 5 and MSI App Player 4 environments when relevant; not collected by Setup.',
     purpose:
       'To inspect emulator configuration metadata and instance paths relevant to supported emulator-based game investigations.',
     localStorageStatus:
@@ -908,7 +908,7 @@ export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
         id: 'sl-game-emulator-variance',
         heading: '2. Game Profiles, Emulators, and Rule Obsolescence',
         paragraphs: [
-          'Detection coverage varies significantly depending on the selected game profile and technical environment. Desktop Windows games differ architecturally from mobile games running inside Android emulators such as MSI App Player 5.4 or BlueStacks 5.4 (where guest Android filesystems are encapsulated inside virtual disk images).',
+          'Detection coverage varies significantly depending on the selected game profile and technical environment. Desktop Windows games differ architecturally from mobile games running inside Android emulators from the supported BlueStacks 5/4 and MSI App Player 5/4 major lines (where guest Android filesystems are encapsulated inside virtual disk images).',
           'Routine game patches, emulator updates, or Windows OS updates can change legitimate file hashes and process behaviors overnight, causing existing detection rules to become outdated or produce false alerts until updated.',
         ],
       },

@@ -5,7 +5,8 @@
 - **Working Tree Status**: Public source release prepared under the MIT License. Phases 2A-6E, the V1-V4 verification, audits, Phases 3A-3E, 4A-4F, 5 / 5b, Phase 6 authentication and native desktop packaging are committed and pushed to `main`. `dist/` contains a clean production build. Desktop build/release output lives in `desktop/build/` and `desktop/release/` (gitignored, not published while unsigned).
 - **Provider Connection Test**: **PASSED** on 2026-10-21 (`custom` / Groq `qwen/qwen3.8-27b`, live reply "OK", **432 ms**, 1 attempt, 0 wait; stored API key used, never displayed, config hash unchanged).
 
-- **Latest Verified Completed Task (2026-12-26)**: **Native Windows desktop app + setup installer, frameless installer chrome fix, and redesigned Docs/Evidence views** (Electron host around the existing Fastify backend and React frontend; unsigned controlled-demo build). Release folder `desktop/release/DYNIX-TRACE-Setup-1.0.0-win-x64/` (final build `2026-12-26T15:59:49.009Z`, 3,227 payload files / 392,700,902 bytes, Setup exe SHA-256 `859ddbb32a4ae278fe7e2959465f0d038dbcc5845d9e42a97234317b30545ccf`). Final suites: frontend **149/149**, server **600 passed + 1 skipped / 601**, desktop **15/15**, typechecks + installer lint clean, Electron UI harness on final Docs/Evidence **passed**. Final 15:59 build passed packaged self-test **24/24 + embedded app 22/22** (37.4 s, bridge 7/7) and interactive E2E **ok: true** (21 steps, 70.2 s, including `setup.frameless-chrome`, cleanup and data isolation). Earlier 15:59 rerun attempts failed only under host commit exhaustion; the rerun passed after memory recovered with no source changes. Full detail in "Completed Task: Native Windows Desktop App + Setup Installer" below and section 13 of `docs/DYNIX-TRACE-FINAL-VERIFICATION-REPORT.md`.
+- **Latest Verified Completed Task (2026-12-27)**: **Four-family major-line emulator model** — BlueStacks 5, BlueStacks 4, MSI App Player 5, MSI App Player 4 replace the old product-level / `5.4` / `any` targeting. Major-line matching (`5.x` / `4.x`) for both vendors, explicit-key-wins MSI classification, read-time legacy normalization for all stored emulator payloads (rows are not rewritten), migration 7 metadata-only no-op, and a junction path-validation fix in emulator file collection. Verification: frontend **17 files / 149 tests passed**, server **611 passed + 1 skipped / 612** (10 new legacy tests), desktop **15/15**, root + server typechecks clean, installer lint clean, production build clean. Full detail in "Completed Task: Four-Family Emulator Major-Line Model (2026-12-27)" below and section 14 of `docs/DYNIX-TRACE-FINAL-VERIFICATION-REPORT.md`.
+- **Previous Verified Completed Task (2026-12-26)**: **Native Windows desktop app + setup installer, frameless installer chrome fix, and redesigned Docs/Evidence views** (Electron host around the existing Fastify backend and React frontend; unsigned controlled-demo build). Release folder `desktop/release/DYNIX-TRACE-Setup-1.0.0-win-x64/` (final build `2026-12-26T15:59:49.009Z`, 3,227 payload files / 392,700,902 bytes, Setup exe SHA-256 `859ddbb32a4ae278fe7e2959465f0d038dbcc5845d9e42a97234317b30545ccf`). Final suites at that time: frontend **149/149**, server **600 passed + 1 skipped / 601**, desktop **15/15**, typechecks + installer lint clean, Electron UI harness on final Docs/Evidence **passed**. Final 15:59 build passed packaged self-test **24/24 + embedded app 22/22** (37.4 s, bridge 7/7) and interactive E2E **ok: true** (21 steps, 70.2 s, including `setup.frameless-chrome`, cleanup and data isolation). Earlier 15:59 rerun attempts failed only under host commit exhaustion; the rerun passed after memory recovered with no source changes. Full detail in "Completed Task: Native Windows Desktop App + Setup Installer" below and section 13 of `docs/DYNIX-TRACE-FINAL-VERIFICATION-REPORT.md`.
 - **Public Source Publication (2026-12-26)**: source pushed to the public GitHub repository `dyniix/Dynix-Trace` under the MIT License (see `LICENSE`). Installer binaries are NOT published yet; release waits for an Authenticode code-signing certificate. Legal documents remain explicitly marked drafts (`1.0.0-draft`, counsel review required).
 - **Previous Last Verified Completed Task**: **Phase 6A-6E - real authentication (email/password + Google OIDC + GitHub OAuth + server sessions)**. Server **585/585**, frontend **140/140**, both typechecks clean, production build clean, real-browser gate check passed. Full detail in "Completed Task: Phase 6A-6E" below and `docs/phase-6/authentication.md`.
 
@@ -455,4 +456,43 @@ Get-Content -LiteralPath $env:DYNIX_INSTALLER_SELF_TEST_OUT -Raw
 ### Honest release limits
 - Binaries are unsigned; Windows SmartScreen may warn. Signing requires a real Authenticode certificate.
 - Legal documents are drafts pending counsel review and retain placeholders.
-- Live OAuth round trips, SMTP delivery, trusted vendor baseline and real emulator 5.4 hardware remain external/unverified.
+- Live OAuth round trips, SMTP delivery, trusted vendor baseline and real emulator hardware (BlueStacks/MSI App Player 4.x and 5.x) remain external/unverified.
+
+---
+
+## Completed Task: Four-Family Emulator Major-Line Model (2026-12-27)
+
+### Model
+- `EMULATOR_FAMILIES = ["bluestacks-5", "bluestacks-4", "msi-5", "msi-4"]` with target majors `5`, `4`, `5`, `4` and display labels BlueStacks 5, BlueStacks 4, MSI App Player 5, MSI App Player 4. Removed the `msi-app-player` and `"any"` product-level target.
+- Version match is major-line (`5.x` / `4.x`) for both vendors; `"5.4"` is no longer a target string.
+- MSI classifier: `BlueStacks_msi5` / name starting `MSI App Player 5` -> `msi-5`; `BlueStacks_msi4` / `MSI App Player 4` -> `msi-4`; generic `MSI App Player` resolves its major from key/name/version evidence, otherwise unresolved (`null`); conflicting evidence stays `null`. Explicit key evidence beats a decoy version (`BlueStacks_msi5` with `6.99.99.999` -> `msi-5`, `VERSION_MISMATCH`).
+- `classifyUninstallProduct(displayName, keyName, displayVersion = null)` — collectors pass `entry.displayVersion`; two-argument calls stay compatible.
+- Default emulator file rules now cover `msi-5` and `msi-4` separately alongside BlueStacks 5/4.
+
+### Legacy data (read-time only)
+- `server/src/scanner/legacy-emulator.ts` normalizes stored installations, discovery results, file evidence, integrity assessments, coverage records, baseline entries/comparisons, history changes and investigation reports. SQLite rows are never rewritten; evidence IDs, change IDs, baseline `changeId` and report evidence references keep their historical values.
+- `normalizeLegacyItemKey` rewrites only the leading `path:`/`registry:`/`emulator:` family token so literal `msi-app-player` path segments stay untouched.
+- Legacy environment copy has two historical variants replaced at read time with the current four-family sentence.
+- Migration 7 is a metadata-only no-op documenting the four-family model.
+- `normalizeStoredInvestigationReport(input, installations, currentInstallations = installations)` refreshes coverage `discoveredProducts` from the current scan only.
+
+### Verification (actual)
+- Frontend **17 files / 149 tests passed** (`npm test -- --run`); root typecheck clean.
+- Server **611 passed + 1 skipped / 612** (`npm --prefix server test`), including 10 new tests in `server/tests/legacy-emulator.test.ts`; server typecheck clean.
+- Desktop **15/15** (`npm --prefix desktop test`); installer UI lint clean (`npm --prefix desktop/installer run lint`).
+- Production build clean: `dist/assets/index-BByefwe5.js` 462.52 kB / 145.77 kB gzip; `dist/assets/index-DtlFU3vJ.css` 124.35 kB / 20.61 kB gzip.
+- Real-DB check on `server/.data/dynix-trace.sqlite`: BS 5.22 -> `bluestacks-5`/MATCH/CONFIRMED; decoy MSI `BlueStacks_msi5` 6.99 -> `msi-5`/MISMATCH/VERSION_MISMATCH; discovery outcomes, coverage (`Emulator MSI App Player 5`, target `5`), baseline entries/comparisons (evidence IDs and `changeId` preserved), history changes (`emulator-discovery/msi-5`, `path:msi-5:...`) and five stored reports normalize correctly; `discoveredProducts` = `BlueStacks 5, MSI App Player 5`.
+- Four pre-existing old-schema report rows still fail to parse (missing `gameProfile`, `gameCoverage`/`coverage`); pre-existing schema evolution, not a normalization regression; endpoint rebuilds reports.
+
+### Defect fixed
+- Intermediate junction under the installation root made Node v26.13.1 `lstat`/`realpath` throw `UNKNOWN`; the collector left the path labelled `WITHIN_ROOT`. Non-access resolution failures now record `OUTSIDE_ROOT`, `path: null`, failed hash; both junction tests pass.
+
+### Changed files
+- Server: `contracts.ts`, `emulator-normalize.ts`, `emulator-file-normalize.ts`, `windows/emulator-discovery.ts`, `windows/registry.ts`, `windows/emulator-files.ts`, `analysis/coverage.ts`, `game-profiles.ts`, `persistence.ts`, new `legacy-emulator.ts`; tests `emulator-files.test.ts`, `integrity.test.ts`, `scanner-emulator-api.test.ts`, `scanner-emulator.test.ts`, `windows-emulator-files.test.ts`, `windows-emulator.test.ts`, `windows-integration.test.ts`, `support/baseline-fixtures.ts`, new `legacy-emulator.test.ts`.
+- Frontend: `src/lib/scanner-api.ts`, `src/lib/scanner-api.test.ts`, `src/components/evidence/emulator-evidence.tsx`, `src/components/evidence/evidence-view.test.tsx`, `src/data.ts`.
+- Copy: `README.md`, `server/README.md`, `desktop/installer/src/installer/installerLogic.ts`, `desktop/installer/src/legal/legalDocuments.ts`.
+- Docs: this file, `docs/DYNIX-TRACE-FINAL-VERIFICATION-REPORT.md` (section 14).
+
+### Notes
+- Public installer remains held pending Authenticode signing/legal finalization; legal documents stay `1.0.0-draft`.
+- No live BlueStacks 4 / MSI App Player 4/5 installation exists on this machine; family detection is fixture-tested and real-DB evidence covers BlueStacks 5.x plus the MSI 6.99 decoy.

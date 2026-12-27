@@ -106,7 +106,7 @@ export const SCAN_GAME_PROFILES = [
 ] as const;
 export type ScanGameProfile = (typeof SCAN_GAME_PROFILES)[number];
 
-export const EMULATOR_FAMILIES = ["bluestacks-5", "bluestacks-4", "msi-app-player"] as const;
+export const EMULATOR_FAMILIES = ["bluestacks-5", "bluestacks-4", "msi-5", "msi-4"] as const;
 export type EmulatorFamily = (typeof EMULATOR_FAMILIES)[number];
 
 export const EMULATOR_DISCOVERY_STATUSES = ["COMPLETED", "PARTIAL", "FAILED"] as const;

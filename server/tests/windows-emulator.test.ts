@@ -23,9 +23,12 @@ const ALL_STATUSES: RawEmulatorSourceStatus[] = [
   { source: "registry-hkcu-32", available: true, detail: null },
 ];
 
-test("product classification identifies MSI App Player before BlueStacks", () => {
-  assert.equal(classifyUninstallProduct("MSI App Player", "BlueStacks_msi5"), "msi-app-player");
-  assert.equal(classifyUninstallProduct("MSI App Player 5.4.100.1054", "msi_app_player"), "msi-app-player");
+test("product classification identifies the four supported families", () => {
+  assert.equal(classifyUninstallProduct("MSI App Player", "BlueStacks_msi5"), "msi-5");
+  assert.equal(classifyUninstallProduct("MSI App Player", "BlueStacks_msi4"), "msi-4");
+  assert.equal(classifyUninstallProduct("MSI App Player 5.4.100.1054", "msi_app_player"), "msi-5");
+  assert.equal(classifyUninstallProduct("MSI App Player 4.280.0.1022", "msi_app_player"), "msi-4");
+  assert.equal(classifyUninstallProduct("MSI App Player", "msi_app_player", "4.280.0.1022"), "msi-4");
   assert.equal(classifyUninstallProduct("BlueStacks 5", "BlueStacks_nxt"), "bluestacks-5");
   assert.equal(classifyUninstallProduct("BlueStacks 5.4.70.1001", "BlueStacks_nxt"), "bluestacks-5");
   assert.equal(classifyUninstallProduct("BlueStacks App Player 5", "SomeKey"), "bluestacks-5");
@@ -42,6 +45,10 @@ test("product classification refuses to guess for unrelated or ambiguous entries
   assert.equal(classifyUninstallProduct("BlueStacks 4", "BlueStacks_msi5"), null);
   assert.equal(classifyUninstallProduct("MSI App Player", "BlueStacks_nxt"), null);
   assert.equal(classifyUninstallProduct("MSI App Player", "BlueStacks"), null);
+  assert.equal(classifyUninstallProduct("MSI App Player", "msi_app_player"), null);
+  assert.equal(classifyUninstallProduct("MSI App Player", "SomeKey"), null);
+  assert.equal(classifyUninstallProduct("MSI App Player", "BlueStacks_msi5", "6.99.99.999"), "msi-5");
+  assert.equal(classifyUninstallProduct("MSI App Player 4", "BlueStacks_msi5"), null);
 });
 
 test("product classification keeps BlueStacks 4 separate from BlueStacks 5", () => {
@@ -54,7 +61,13 @@ test("product classification keeps BlueStacks 4 separate from BlueStacks 5", () 
 
 test("product classification trusts uninstall keys when display names are unhelpful", () => {
   assert.equal(classifyUninstallProduct("BlueStacks", "BlueStacks_nxt"), "bluestacks-5");
-  assert.equal(classifyUninstallProduct("ΞVΞ Stacks", "BlueStacks_msi5"), "msi-app-player");
+  assert.equal(classifyUninstallProduct("ΞVΞ Stacks", "BlueStacks_msi5"), "msi-5");
+  assert.equal(classifyUninstallProduct("ΞVΞ Stacks", "BlueStacks_msi4"), "msi-4");
+  assert.equal(
+    classifyUninstallProduct("ΞVΞ Stacks", "BlueStacks_msi5", "6.99.99.999"),
+    "msi-5",
+    "explicit key evidence wins over a decoy version",
+  );
   assert.equal(classifyUninstallProduct("BlueStacks", "BlueStacks_msi5"), null);
 });
 
@@ -66,15 +79,17 @@ test("known-location candidates are bounded and deduplicated", () => {
   assert.deepEqual(both, [
     { family: "bluestacks-5", directory: join("C:\\Program Files", "BlueStacks_nxt") },
     { family: "bluestacks-4", directory: join("C:\\Program Files", "BlueStacks") },
-    { family: "msi-app-player", directory: join("C:\\Program Files", "BlueStacks_msi5") },
+    { family: "msi-5", directory: join("C:\\Program Files", "BlueStacks_msi5") },
+    { family: "msi-4", directory: join("C:\\Program Files", "BlueStacks_msi4") },
     { family: "bluestacks-5", directory: join("C:\\Program Files (x86)", "BlueStacks_nxt") },
     { family: "bluestacks-4", directory: join("C:\\Program Files (x86)", "BlueStacks") },
-    { family: "msi-app-player", directory: join("C:\\Program Files (x86)", "BlueStacks_msi5") },
+    { family: "msi-5", directory: join("C:\\Program Files (x86)", "BlueStacks_msi5") },
+    { family: "msi-4", directory: join("C:\\Program Files (x86)", "BlueStacks_msi4") },
   ]);
   assert.equal(
     knownLocationDirectories({ ProgramFiles: "C:\\Program Files", "ProgramFiles(x86)": "C:\\Program Files" })
       .length,
-    3,
+    4,
     "the same root is never probed twice",
   );
   assert.deepEqual(knownLocationDirectories({}), []);
@@ -266,7 +281,7 @@ test("the discovery collector merges registry entries with bounded location hint
   assert.equal(discovery.observations.length, 3, "unrelated MSI software is filtered out");
   assert.deepEqual(
     discovery.observations.map((observation) => observation.family),
-    ["bluestacks-5", "msi-app-player", "bluestacks-5"],
+    ["bluestacks-5", "msi-5", "bluestacks-5"],
   );
   assert.equal(discovery.observations[2].source, "known-install-location");
   assert.equal(discovery.sourceStatuses.length, 5);
@@ -335,10 +350,17 @@ test("a single unlocated registry entry inherits the vendor default directory as
   );
   assert.equal(
     discovery.observations.some(
-      (observation) => observation.family === "msi-app-player" && observation.source === "known-install-location",
+      (observation) => observation.family === "msi-5" && observation.source === "known-install-location",
     ),
     true,
     "a family without registry evidence still gets its directory hint",
+  );
+  assert.equal(
+    discovery.observations.some(
+      (observation) => observation.family === "msi-4" && observation.source === "known-install-location",
+    ),
+    true,
+    "the MSI App Player 4 major line gets its own directory hint",
   );
 });
 

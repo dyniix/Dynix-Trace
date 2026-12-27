@@ -177,7 +177,7 @@ describe("scanner-api client", () => {
             observedVersion: "5.4.70.1001",
             normalizedVersion: { major: 5, minor: 4, build: 70, revision: 1001 },
             versionMatch: "MATCH",
-            targetVersion: "5.4",
+            targetVersion: "5",
             installPath: "C:\\Program Files\\BlueStacks_nxt",
             category: "CONFIRMED",
             confidence: "OBSERVED",

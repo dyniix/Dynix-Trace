@@ -128,8 +128,29 @@ function emulatorOverviewFixture(): EmulatorOverview {
           outcome: "CONFIRMED",
           installationCount: 1,
         },
+        {
+          family: "bluestacks-4",
+          displayName: "BlueStacks 4",
+          targetVersion: "4",
+          outcome: "NOT_DETECTED",
+          installationCount: 0,
+        },
+        {
+          family: "msi-5",
+          displayName: "MSI App Player 5",
+          targetVersion: "5",
+          outcome: "CONFIRMED",
+          installationCount: 1,
+        },
+        {
+          family: "msi-4",
+          displayName: "MSI App Player 4",
+          targetVersion: "4",
+          outcome: "NOT_DETECTED",
+          installationCount: 0,
+        },
       ],
-      installationsFound: 1,
+      installationsFound: 2,
       unresolvedVersionCount: 0,
       conflictingObservations: [],
       sourcesChecked: ["registry-hklm-64", "known-install-location"],
@@ -159,8 +180,27 @@ function emulatorOverviewFixture(): EmulatorOverview {
         source: "windows-native",
         limitations: [],
       },
+      {
+        evidenceId: "scan-1:emulator:msi-5:0",
+        scanId: "scan-1",
+        family: "msi-5",
+        productName: "MSI App Player 5",
+        observedVersion: "5.4.100.1054",
+        normalizedVersion: { major: 5, minor: 4, build: 100, revision: 1054 },
+        versionMatch: "MATCH",
+        targetVersion: "5",
+        installPath: "C:\\Program Files\\BlueStacks_msi5",
+        category: "CONFIRMED",
+        confidence: "OBSERVED",
+        observations: [],
+        conflicts: [],
+        registryKey: "BlueStacks_msi5",
+        discoveredAt: "2026-10-01T10:00:02.000Z",
+        source: "windows-native",
+        limitations: [],
+      },
     ],
-    count: 1,
+    count: 2,
   };
 }
 
@@ -778,11 +818,15 @@ describe("EvidenceView report", () => {
     await waitFor(() => expect(client.getEmulators).toHaveBeenCalledWith("scan-1"));
     expect(client.getEmulatorFiles).toHaveBeenCalledWith("scan-1", { limit: 200, offset: 0 });
     expect((await screen.findAllByText("BlueStacks 5")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("MSI App Player 5")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("MSI App Player 4").length).toBeGreaterThan(0);
     expect(screen.getAllByText("5.x").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("4.x").length).toBeGreaterThan(0);
     expect(screen.getByText("C:\\Program Files\\BlueStacks_nxt")).toBeTruthy();
+    expect(screen.getByText("C:\\Program Files\\BlueStacks_msi5")).toBeTruthy();
     expect(screen.getByText("BlueStacks.exe")).toBeTruthy();
     expect(screen.getAllByText("4 processes").length).toBeGreaterThan(0);
-    expect(screen.getByText("1 installation")).toBeTruthy();
+    expect(screen.getByText("2 installations")).toBeTruthy();
     expect(screen.getByText("1 file · 1 hashed")).toBeTruthy();
 
     fireEvent.click(screen.getByText("BlueStacks.exe"));

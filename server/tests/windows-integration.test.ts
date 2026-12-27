@@ -38,7 +38,7 @@ function powershellExePath(): string {
 
 function integrationInstallation(
   root: string,
-  family: "bluestacks-5" | "msi-app-player" = "bluestacks-5",
+  family: "bluestacks-5" | "msi-5" = "bluestacks-5",
   index = 0,
 ): EmulatorInstallationEvidence {
   const timestamp = new Date().toISOString();
@@ -46,11 +46,11 @@ function integrationInstallation(
     evidenceId: `scan-integration-files:emulator:${family}:${index}`,
     scanId: "scan-integration-files",
     family,
-    productName: family === "bluestacks-5" ? "BlueStacks 5" : "MSI App Player",
+    productName: family === "bluestacks-5" ? "BlueStacks 5" : "MSI App Player 5",
     observedVersion: "5.4.70.1001",
     normalizedVersion: { major: 5, minor: 4, build: 70, revision: 1001 },
     versionMatch: "MATCH",
-    targetVersion: "5.4",
+    targetVersion: "5",
     installPath: root,
     category: "CONFIRMED",
     confidence: "OBSERVED",
@@ -180,7 +180,7 @@ test(
 
     for (const observation of raw.observations) {
       assert.ok(
-        observation.family === "bluestacks-5" || observation.family === "msi-app-player",
+        ["bluestacks-5", "bluestacks-4", "msi-5", "msi-4"].includes(observation.family),
         `unexpected family ${observation.family}`,
       );
       if (observation.installPath !== undefined && observation.installPath !== null) {

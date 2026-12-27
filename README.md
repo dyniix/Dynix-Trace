@@ -238,7 +238,8 @@ technical detail and API table.
 - **Not live-verified here:** Google/GitHub OAuth round trips (no credentials
   committed), real SMTP delivery (the project only ships a local file outbox),
   a verified vendor hash baseline (none exists in the repo; comparisons stay
-  informational) and actual emulator 5.4 hardware.
+  informational) and verified live installations across all four supported
+  emulator families (BlueStacks 5/4 and MSI App Player 5/4).
 - **Scanner coverage:** process metadata collection is sequential and can be
   slow on large process lists; baseline comparisons are informational until a
   trusted reference set is supplied. Scan modules honestly report skipped,

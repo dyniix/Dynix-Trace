@@ -355,23 +355,27 @@ reports everything as unavailable.
 
 ## Emulator discovery (Phase 2B.1)
 
-Read-only discovery of supported BlueStacks-family installations
-(`bluestacks-5`, `bluestacks-4`, `msi-app-player`; targets `5.x`, `4.x`,
-and any installed MSI version respectively). Nothing is launched, stopped,
-modified or executed.
+Read-only discovery of the four supported emulator major lines
+(`bluestacks-5`, `bluestacks-4`, `msi-5`, `msi-4`; targets `"5"` and `"4"`).
+A whole major line matches its target (`5.x` matches `"5"`, `4.x` matches
+`"4"`). Nothing is launched, stopped, modified or executed.
 
 - Sources: the four uninstall registry views (HKLM 64-bit +
   `WOW6432Node`, HKCU + `WOW6432Node`) through one fixed PowerShell script,
   plus a bounded marker-existence probe of the vendor default directories
-  (`%ProgramFiles%` / `%ProgramFiles(x86)%` A- `BlueStacks_nxt` /
-  `BlueStacks` / `BlueStacks_msi5`, marker `HD-Player.exe`).
+  (`%ProgramFiles%` / `%ProgramFiles(x86)%` — `BlueStacks_nxt`, `BlueStacks`,
+  `BlueStacks_msi5`, `BlueStacks_msi4`, marker `HD-Player.exe`).
 - Family identity comes from the product display name and the uninstall key
   (`BlueStacks_nxt` is BlueStacks 5; `BlueStacks`/`BlueStacks4` is
-  BlueStacks 4; `BlueStacks_msi5` is MSI App Player). Publisher metadata is
-  not a discriminator because both products share it; display names are often
+  BlueStacks 4; `BlueStacks_msi5`/`BlueStacks_msi4` are MSI App Player 5/4).
+  A generic "MSI App Player" name resolves its major line from an explicit
+  key or product-name major, otherwise from the reported version; without
+  major evidence it stays unclassified. Publisher metadata is not a
+  discriminator because both products share it; display names are often
   unhelpful (this machine's real entry is named just "BlueStacks"), so key
-  fallback is used. A display name and key that disagree about the family
-  are left unclassified instead of guessed.
+  fallback is used. Explicit key evidence wins over a decoy version, and a
+  display name and key that disagree about the family are left unclassified
+  instead of guessed.
 - `OBSERVED` = registry metadata, `INFERRED` = directory hint only. A hint
   is dropped when the same family already has an unlocated registry entry,
   so one installation is never double-counted. Versions are parsed strictly

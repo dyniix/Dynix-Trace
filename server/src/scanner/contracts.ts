@@ -432,7 +432,7 @@ export type Finding = z.infer<typeof findingSchema>;
  * Phase 2B.1 — Android emulator discovery (read-only)
  * ------------------------------------------------------------------ */
 
-export const EMULATOR_FAMILIES = ["bluestacks-5", "bluestacks-4", "msi-app-player"] as const;
+export const EMULATOR_FAMILIES = ["bluestacks-5", "bluestacks-4", "msi-5", "msi-4"] as const;
 export type EmulatorFamily = (typeof EMULATOR_FAMILIES)[number];
 
 export type EmulatorTargetConfig = {
@@ -442,19 +442,18 @@ export type EmulatorTargetConfig = {
 };
 
 /**
- * Configured emulator products this phase targets. BlueStacks 5 and
- * BlueStacks 4 are separate major versions; MSI App Player is a separate
- * product whose supported versions are not pinned to a BlueStacks major.
+ * Configured emulator families this phase targets: the BlueStacks 5 and 4
+ * major lines and the MSI App Player 5 and 4 major lines.
  *
- * A target of "5" or "4" matches the whole major line (5.x / 4.x). "any"
- * accepts any readable installed version for products supported at product
- * level. Anything else is preserved and reported as a mismatch or unresolved
- * instead of guessed.
+ * A target of "5" or "4" matches the whole major line for that family
+ * (5.x / 4.x). Anything else is preserved and reported as a mismatch or
+ * unresolved instead of guessed.
  */
 export const EMULATOR_TARGETS: readonly EmulatorTargetConfig[] = [
   { family: "bluestacks-5", displayName: "BlueStacks 5", targetVersion: "5" },
   { family: "bluestacks-4", displayName: "BlueStacks 4", targetVersion: "4" },
-  { family: "msi-app-player", displayName: "MSI App Player", targetVersion: "any" },
+  { family: "msi-5", displayName: "MSI App Player 5", targetVersion: "5" },
+  { family: "msi-4", displayName: "MSI App Player 4", targetVersion: "4" },
 ];
 
 export const EMULATOR_REGISTRY_SOURCES = [

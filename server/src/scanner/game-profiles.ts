@@ -184,7 +184,7 @@ const PROFILES: Record<ScanGameProfile, GameProfileDefinition> = {
     category: "android-emulator",
     platform: "windows-android-emulator",
     environment:
-      "Android emulator game. BlueStacks 5, BlueStacks 4 and MSI App Player are the supported emulator targets; the actual installed version is discovered at runtime and matched to the configured target.",
+      "Android emulator game. BlueStacks 5, BlueStacks 4, MSI App Player 5 and MSI App Player 4 are the supported emulator targets; the actual installed version is discovered at runtime and matched to its major-line target.",
     schemaVersion: GAME_PROFILE_SCHEMA_VERSION,
     ruleSetVersion: GAME_RULE_SET_VERSION,
     registryVersion: GAME_PROFILE_REGISTRY_VERSION,
@@ -201,7 +201,7 @@ const PROFILES: Record<ScanGameProfile, GameProfileDefinition> = {
     applicableRuleIds: [...SHARED_RULE_IDS],
     notImplementedRuleIds: ["emulator-memory-inspection", "game-process-integrity"],
     discoveryMethods: [
-      "Uninstall registry entries (MSI App Player, BlueStacks)",
+      "Uninstall registry entries (BlueStacks 5/4, MSI App Player 5/4)",
       "Known install locations of the supported emulator families",
     ],
     knownLimitations: [
@@ -241,7 +241,7 @@ const PROFILES: Record<ScanGameProfile, GameProfileDefinition> = {
     category: "android-emulator",
     platform: "windows-android-emulator",
     environment:
-      "Android emulator game. BlueStacks 5, BlueStacks 4 and MSI App Player are the supported emulator targets; the actual installed version is discovered at runtime and matched to the configured target.",
+      "Android emulator game. BlueStacks 5, BlueStacks 4, MSI App Player 5 and MSI App Player 4 are the supported emulator targets; the actual installed version is discovered at runtime and matched to its major-line target.",
     schemaVersion: GAME_PROFILE_SCHEMA_VERSION,
     ruleSetVersion: GAME_RULE_SET_VERSION,
     registryVersion: GAME_PROFILE_REGISTRY_VERSION,
@@ -258,7 +258,7 @@ const PROFILES: Record<ScanGameProfile, GameProfileDefinition> = {
     applicableRuleIds: [...SHARED_RULE_IDS],
     notImplementedRuleIds: ["emulator-memory-inspection", "game-process-integrity"],
     discoveryMethods: [
-      "Uninstall registry entries (MSI App Player, BlueStacks)",
+      "Uninstall registry entries (BlueStacks 5/4, MSI App Player 5/4)",
       "Known install locations of the supported emulator families",
     ],
     knownLimitations: [
@@ -298,7 +298,7 @@ const PROFILES: Record<ScanGameProfile, GameProfileDefinition> = {
     category: "android-emulator",
     platform: "windows-android-emulator",
     environment:
-      "Android emulator game. BlueStacks 5, BlueStacks 4 and MSI App Player are the supported emulator targets; the actual installed version is discovered at runtime and matched to the configured target.",
+      "Android emulator game. BlueStacks 5, BlueStacks 4, MSI App Player 5 and MSI App Player 4 are the supported emulator targets; the actual installed version is discovered at runtime and matched to its major-line target.",
     schemaVersion: GAME_PROFILE_SCHEMA_VERSION,
     ruleSetVersion: GAME_RULE_SET_VERSION,
     registryVersion: GAME_PROFILE_REGISTRY_VERSION,
@@ -315,7 +315,7 @@ const PROFILES: Record<ScanGameProfile, GameProfileDefinition> = {
     applicableRuleIds: [...SHARED_RULE_IDS],
     notImplementedRuleIds: ["emulator-memory-inspection", "game-process-integrity"],
     discoveryMethods: [
-      "Uninstall registry entries (MSI App Player, BlueStacks)",
+      "Uninstall registry entries (BlueStacks 5/4, MSI App Player 5/4)",
       "Known install locations of the supported emulator families",
     ],
     knownLimitations: [

@@ -81,7 +81,7 @@ export const CAPABILITIES: readonly CapabilityItem[] = [
     id: 'emulator-inspection',
     title: 'Emulator Inspection',
     description:
-      'Inspect supported MSI App Player 5.4 and BlueStacks 5.4 installations when relevant to the selected game.',
+      'Inspect supported BlueStacks 5, BlueStacks 4, MSI App Player 5 and MSI App Player 4 installations when relevant to the selected game.',
     iconName: 'layers',
   },
   {

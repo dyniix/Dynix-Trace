@@ -288,9 +288,10 @@ test("two verified baselines that disagree produce a conflict, not a mismatch fi
 
 test("multiple installations and versions are compared independently", () => {
   const msiInstallation = makeInstallation({
-    evidenceId: `${SCAN_ID}:emulator:msi-app-player:0`,
-    family: "msi-app-player",
-    productName: "MSI App Player",
+    evidenceId: `${SCAN_ID}:emulator:msi-5:0`,
+    family: "msi-5",
+    productName: "MSI App Player 5",
+    targetVersion: "5",
     observedVersion: "5.4.100.1054",
     normalizedVersion: { major: 5, minor: 4, build: 100, revision: 1054 },
     installPath: "C:\\Program Files\\BlueStacks_msi5",
@@ -305,7 +306,7 @@ test("multiple installations and versions are compared independently", () => {
     makeFileEvidence({
       evidenceId: `${SCAN_ID}:file:1`,
       installationEvidenceId: msiInstallation.evidenceId,
-      family: "msi-app-player",
+      family: "msi-5",
       relativePath: "HD-Player.exe",
     }),
     makeFileEvidence({

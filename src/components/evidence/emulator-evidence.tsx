@@ -41,11 +41,11 @@ const DISCOVERY_TONES: Record<string, string> = {
 const FAMILY_LABELS: Record<EmulatorFamily, string> = {
   "bluestacks-5": "BlueStacks 5",
   "bluestacks-4": "BlueStacks 4",
-  "msi-app-player": "MSI App Player",
+  "msi-5": "MSI App Player 5",
+  "msi-4": "MSI App Player 4",
 };
 
 function targetVersionText(value: string): string {
-  if (value === "any") return EVIDENCE.emulatorAnyVersion;
   return /^\d+$/.test(value) ? `${value}.x` : value;
 }
 
@@ -314,7 +314,7 @@ function FileRow({ file }: { file: EmulatorFileEvidence }) {
             </span>
           </div>
           <p className="mt-1 font-mono text-[9.5px] uppercase tracking-[0.12em] text-white/30">
-            {FAMILY_LABELS[file.family]} A� {file.versionInfo.fileVersion ?? EVIDENCE.emulatorNotInspected}
+            {FAMILY_LABELS[file.family]} · {file.versionInfo.fileVersion ?? EVIDENCE.emulatorNotInspected}
           </p>
         </summary>
         <div className="flex flex-col gap-1 border-t border-white/[0.08] px-3 py-2.5 font-mono text-[10.5px] leading-5 text-white/50">

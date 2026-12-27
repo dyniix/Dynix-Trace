@@ -18,31 +18,34 @@ import type { RawEmulatorFileCollection } from "../src/scanner/ports.ts";
 
 const ISO = "2026-10-19T10:00:00.000Z";
 
-test("default file rules cover BlueStacks 5, BlueStacks 4 and MSI App Player", () => {
+test("default file rules cover the four supported emulator families", () => {
   assert.deepEqual(
     DEFAULT_EMULATOR_FILE_RULES.map((rule) => rule.family),
-    ["bluestacks-5", "bluestacks-4", "msi-app-player"],
+    ["bluestacks-5", "bluestacks-4", "msi-5", "msi-4"],
   );
   assert.ok(DEFAULT_EMULATOR_FILE_RULES.some((rule) => rule.label === "BlueStacks 4 core files"));
+  assert.ok(DEFAULT_EMULATOR_FILE_RULES.some((rule) => rule.label === "MSI App Player 5 core files"));
+  assert.ok(DEFAULT_EMULATOR_FILE_RULES.some((rule) => rule.label === "MSI App Player 4 core files"));
   for (const rule of DEFAULT_EMULATOR_FILE_RULES) {
     assert.ok(rule.relativePaths.includes("HD-Player.exe"));
   }
 });
 
 function installation(
-  family: "bluestacks-5" | "msi-app-player" = "bluestacks-5",
+  family: "bluestacks-5" | "msi-5" = "bluestacks-5",
   installPath: string | null = "C:\\Program Files\\BlueStacks_nxt",
   index = 0,
 ): EmulatorInstallationEvidence {
+  const productName = family === "bluestacks-5" ? "BlueStacks 5" : "MSI App Player 5";
   return parseEmulatorInstallationContract({
     evidenceId: `scan-test:emulator:${family}:${index}`,
     scanId: "scan-test",
     family,
-    productName: family === "bluestacks-5" ? "BlueStacks 5" : "MSI App Player",
+    productName,
     observedVersion: "5.4.70.1001",
     normalizedVersion: { major: 5, minor: 4, build: 70, revision: 1001 },
     versionMatch: "MATCH",
-    targetVersion: "5.4",
+    targetVersion: "5",
     installPath,
     category: "CONFIRMED",
     confidence: "OBSERVED",
@@ -128,9 +131,9 @@ test("file selection uses only configured relative files and deduplicates case-i
 });
 
 test("installations without a confirmed path are skipped, not guessed", () => {
-  const install = installation("msi-app-player", null);
+  const install = installation("msi-5", null);
   const result = selectEmulatorFiles([install], [
-    { family: "msi-app-player", label: "test", relativePaths: ["HD-Player.exe"] },
+    { family: "msi-5", label: "test", relativePaths: ["HD-Player.exe"] },
   ]);
   assert.equal(result.selections.length, 0);
   assert.equal(result.skippedInstallations.length, 1);
@@ -179,11 +182,11 @@ test("valid raw file evidence normalizes into a validated record", () => {
 
 test("a file record from another installation or family is excluded, never reassigned", () => {
   const install = installation();
-  const foreignFamily = installation("msi-app-player", "C:\\Program Files\\BlueStacks_msi5", 0);
+  const foreignFamily = installation("msi-5", "C:\\Program Files\\BlueStacks_msi5", 0);
   const result = normalizeEmulatorFiles(
     collection([
       rawFile(install),
-      rawFile(install, { installationEvidenceId: "scan-test:emulator:msi-app-player:0", family: "msi-app-player" }),
+      rawFile(install, { installationEvidenceId: "scan-test:emulator:msi-5:0", family: "msi-5" }),
       rawFile(install, { installationEvidenceId: "unknown-installation" }),
     ]),
     {

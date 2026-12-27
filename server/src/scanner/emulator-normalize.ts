@@ -124,27 +124,14 @@ function versionMatchFor(
   normalized: EmulatorNormalizedVersion | null,
   targetVersion: string,
 ): EmulatorVersionMatch {
-  if (targetVersion === "any") {
-    return normalized === null ? "UNRESOLVED" : "MATCH";
-  }
   if (normalized === null) {
     return "UNRESOLVED";
   }
-  const targetParts = targetVersion.split(".");
-  const targetMajor = Number(targetParts[0]);
+  const targetMajor = Number(targetVersion.trim());
   if (!Number.isInteger(targetMajor)) {
     return "UNRESOLVED";
   }
-  if (normalized.major !== targetMajor) {
-    return "MISMATCH";
-  }
-  if (targetParts.length === 1) {
-    return "MATCH";
-  }
-  const targetMinor = Number(targetParts[1]);
-  return Number.isInteger(targetMinor) && normalized.minor === targetMinor
-    ? "MATCH"
-    : "MISMATCH";
+  return normalized.major === targetMajor ? "MATCH" : "MISMATCH";
 }
 
 type PendingGroup = {
@@ -317,11 +304,6 @@ function normalizeGroup(
       "Detected from a known installation directory only; this is a discovery hint, not proof of a functioning installation.",
     );
   }
-  if (target.targetVersion === "any") {
-    limitations.push(
-      "MSI App Player is identified at product level; no BlueStacks major-version target is assumed, and the installed version is reported as observed.",
-    );
-  }
   if (group.path === null) {
     limitations.push(
       "No installation path was confirmed, so emulator file integrity checks cannot run for this installation.",
@@ -336,10 +318,9 @@ function normalizeGroup(
   const displayNames = group.observations
     .map((observation) => observation.displayName)
     .filter((displayName): displayName is string => displayName !== null);
-  const identifiesProduct =
-    group.family === "msi-app-player"
-      ? (displayName: string) => /msi\s+app\s+player/i.test(displayName)
-      : (displayName: string) => /bluestacks/i.test(displayName);
+  const identifiesProduct = group.family.startsWith("msi-")
+    ? (displayName: string) => /msi\s+app\s+player/i.test(displayName)
+    : (displayName: string) => /bluestacks/i.test(displayName);
   if (displayNames.length > 0 && !displayNames.some(identifiesProduct)) {
     limitations.push(
       "The registry display name did not identify this product; classification relied on the uninstall key and should be reviewed.",

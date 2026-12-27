@@ -321,7 +321,6 @@ export const EVIDENCE = {
   emulatorSourcesUnavailable: "Sources unavailable",
   emulatorObserved: "Observed",
   emulatorTarget: "Target",
-  emulatorAnyVersion: "any installed",
   emulatorEvidenceSource: "Evidence source",
   emulatorConflicts: "Conflicting observations",
   emulatorNotInspected: "Not inspected",
@@ -750,7 +749,7 @@ export const DOCS = {
     },
     {
       title: "Discover",
-      body: "Read-only emulator discovery checks uninstall registry metadata and vendor default directories. BlueStacks 5, BlueStacks 4 and MSI App Player installations are listed as OBSERVED or INFERRED; a product or version is only claimed when the local evidence supports it.",
+      body: "Read-only emulator discovery checks uninstall registry metadata and vendor default directories. BlueStacks 5, BlueStacks 4, MSI App Player 5 and MSI App Player 4 installations are matched to their major-line targets and listed as OBSERVED or INFERRED; a product or version is only claimed when the local evidence supports it.",
     },
     {
       title: "Collect",

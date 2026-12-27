@@ -203,7 +203,7 @@ function aggregateWarnings(warnings: ScanWarning[]): ScanWarning[] {
   return [...byCode.values()];
 }
 
-const FAMILY_ORDER: readonly EmulatorFamily[] = ["bluestacks-5", "bluestacks-4", "msi-app-player"];
+const FAMILY_ORDER: readonly EmulatorFamily[] = ["bluestacks-5", "bluestacks-4", "msi-5", "msi-4"];
 
 /**
  * Converts raw file-inspection results into validated evidence records.

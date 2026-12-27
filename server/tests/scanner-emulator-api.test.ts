@@ -24,7 +24,7 @@ const CONFIRMED_DISCOVERY: RawEmulatorDiscovery = {
       registryKey: "BlueStacks_nxt",
     },
     {
-      family: "msi-app-player",
+      family: "msi-5",
       source: "registry-hkcu",
       displayName: "MSI App Player",
       observedVersion: "5.4.100.1054",
@@ -165,7 +165,7 @@ test("discovered emulators are stored separately and exposed by the emulator end
     assert.equal(body.count, 2);
     assert.deepEqual(
       body.installations.map((installation) => installation.family),
-      ["bluestacks-5", "msi-app-player"],
+      ["bluestacks-5", "msi-5"],
     );
     for (const installation of body.installations) {
       assert.equal(installation.category, "CONFIRMED");

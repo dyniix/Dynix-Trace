@@ -32,7 +32,8 @@ export const HASH_READ_CHUNK_BYTES = 1024 * 1024;
 const FAMILY_LABELS: Record<EmulatorFamily, string> = {
   "bluestacks-5": "BlueStacks 5",
   "bluestacks-4": "BlueStacks 4",
-  "msi-app-player": "MSI App Player",
+  "msi-5": "MSI App Player 5",
+  "msi-4": "MSI App Player 4",
 };
 
 export type EmulatorFileSelectionRule = {
@@ -73,8 +74,20 @@ export const DEFAULT_EMULATOR_FILE_RULES: readonly EmulatorFileSelectionRule[] =
     ],
   },
   {
-    family: "msi-app-player",
-    label: "MSI App Player core files",
+    family: "msi-5",
+    label: "MSI App Player 5 core files",
+    relativePaths: [
+      "HD-Player.exe",
+      "BlueStacksHelper.exe",
+      "BstkVMMgr.exe",
+      "BstkSVC.exe",
+      "BstkRT.dll",
+      "HD-Common.dll",
+    ],
+  },
+  {
+    family: "msi-4",
+    label: "MSI App Player 4 core files",
     relativePaths: [
       "HD-Player.exe",
       "BlueStacksHelper.exe",
@@ -889,6 +902,12 @@ export function createWindowsEmulatorFileCollector(
           const access = isAccessError(error);
           const record = baseRecord();
           record.exists = null;
+          // A junction under the root makes lstat fail instead of exposing the
+          // outside target; never label an unresolved path as within-root.
+          if (!access) {
+            record.pathValidation = "OUTSIDE_ROOT";
+            record.path = null;
+          }
           record.hash = {
             algorithm: "sha256",
             value: null,
@@ -974,8 +993,14 @@ export function createWindowsEmulatorFileCollector(
           const access = isAccessError(error);
           const record = baseRecord();
           record.exists = true;
-          record.isRegularFile = true;
+          record.isRegularFile = access;
           record.fileSizeBytes = stats.size;
+          // A junction under the root makes realpath fail instead of returning
+          // the outside target; never label an unresolved path as within-root.
+          if (!access) {
+            record.pathValidation = "OUTSIDE_ROOT";
+            record.path = null;
+          }
           record.hash = {
             algorithm: "sha256",
             value: null,

@@ -48,6 +48,17 @@ import { scanEventInputSchema, scanEventSchema, type ScanEvent, type ScanEventIn
 import {
   parseInvestigationReport,
 } from "./analysis/investigation-report.ts";
+import {
+  normalizeStoredBaselineComparison,
+  normalizeStoredBaselineEntry,
+  normalizeStoredCoverageRecord,
+  normalizeStoredEmulatorDiscovery,
+  normalizeStoredEmulatorFileEvidence,
+  normalizeStoredEmulatorInstallation,
+  normalizeStoredHistoryChange,
+  normalizeStoredIntegrityAssessment,
+  normalizeStoredInvestigationReport,
+} from "./legacy-emulator.ts";
 import type { ScanPersistencePort } from "./ports.ts";
 
 /**
@@ -479,6 +490,15 @@ const SCANNER_MIGRATIONS: ReadonlyArray<{
       );
     },
   },
+  {
+    version: 7,
+    description:
+      "emulator targets: four-family major-line model (legacy payloads are normalized on read; no stored row is rewritten)",
+    apply: () => {
+      // Legacy msi-app-player / 5.4 / any emulator payloads are normalized by
+      // the row parsers so existing scans remain readable and comparable.
+    },
+  },
 ];
 
 function migrateScannerSchema(db: DatabaseSync): void {
@@ -826,27 +846,48 @@ function rowToEmulatorEvidence(row: EmulatorEvidenceRow): EmulatorInstallationEv
   } catch {
     throw new Error(`Stored emulator evidence "${row.evidence_id}" is not valid JSON.`);
   }
-  return parseEmulatorInstallationContract(payload);
+  return parseEmulatorInstallationContract(normalizeStoredEmulatorInstallation(payload));
 }
 
-function rowToEmulatorDiscovery(row: EmulatorDiscoveryRow): EmulatorDiscoveryResult {
+function rowToEmulatorDiscovery(
+  row: EmulatorDiscoveryRow,
+  installations: readonly EmulatorInstallationEvidence[] = [],
+): EmulatorDiscoveryResult {
   let payload: unknown;
   try {
     payload = JSON.parse(row.payload_json);
   } catch {
     throw new Error(`Stored emulator discovery "${row.scan_id}" is not valid JSON.`);
   }
-  return parseEmulatorDiscoveryContract(payload);
+  return parseEmulatorDiscoveryContract(
+    normalizeStoredEmulatorDiscovery(payload, installations),
+  );
 }
 
-function rowToEmulatorFileEvidence(row: EmulatorFileEvidenceRow): EmulatorFileEvidence {
+function rowToEmulatorFileEvidence(
+  row: EmulatorFileEvidenceRow,
+  installations: ReadonlyMap<string, EmulatorInstallationEvidence> = new Map(),
+): EmulatorFileEvidence {
   let payload: unknown;
   try {
     payload = JSON.parse(row.payload_json);
   } catch {
     throw new Error(`Stored emulator file evidence "${row.evidence_id}" is not valid JSON.`);
   }
-  return parseEmulatorFileEvidenceContract(payload);
+  const installationEvidenceId =
+    typeof payload === "object" &&
+    payload !== null &&
+    "installationEvidenceId" in payload &&
+    typeof payload.installationEvidenceId === "string"
+      ? payload.installationEvidenceId
+      : row.installation_evidence_id;
+  const resolvedFamily =
+    installations.get(installationEvidenceId)?.family ??
+    installations.get(row.installation_evidence_id)?.family ??
+    null;
+  return parseEmulatorFileEvidenceContract(
+    normalizeStoredEmulatorFileEvidence(payload, resolvedFamily),
+  );
 }
 
 function rowToBaselineState(row: BaselineStateRow): BaselineState {
@@ -859,14 +900,28 @@ function rowToBaselineState(row: BaselineStateRow): BaselineState {
   return parseBaselineStateContract(payload);
 }
 
-function rowToIntegrityAssessment(row: IntegrityAssessmentRow): FileIntegrityAssessment {
+function rowToIntegrityAssessment(
+  row: IntegrityAssessmentRow,
+  installations: ReadonlyMap<string, EmulatorInstallationEvidence> = new Map(),
+): FileIntegrityAssessment {
   let payload: unknown;
   try {
     payload = JSON.parse(row.payload_json);
   } catch {
     throw new Error(`Stored integrity assessment "${row.assessment_id}" is not valid JSON.`);
   }
-  return parseFileIntegrityAssessmentContract(payload);
+  const resolvedFamily =
+    installations.get(row.installation_evidence_id)?.family ??
+    (typeof payload === "object" &&
+    payload !== null &&
+    "installationEvidenceId" in payload &&
+    typeof payload.installationEvidenceId === "string"
+      ? installations.get(payload.installationEvidenceId)?.family
+      : undefined) ??
+    null;
+  return parseFileIntegrityAssessmentContract(
+    normalizeStoredIntegrityAssessment(payload, resolvedFamily),
+  );
 }
 
 function rowToSecurityPosture(row: SecurityPostureRow): SecurityPosture {
@@ -919,14 +974,17 @@ function rowToHistoryComparison(row: HistoryComparisonRow): HistoryComparison {
   return parseHistoryComparisonContract(payload);
 }
 
-function rowToHistoryChange(row: HistoryChangeRow): HistoryChange {
+function rowToHistoryChange(
+  row: HistoryChangeRow,
+  installations: readonly EmulatorInstallationEvidence[] = [],
+): HistoryChange {
   let payload: unknown;
   try {
     payload = JSON.parse(row.payload_json);
   } catch {
     throw new Error(`Stored history change "${row.change_id}" is not valid JSON.`);
   }
-  return parseHistoryChangeContract(payload);
+  return parseHistoryChangeContract(normalizeStoredHistoryChange(payload, installations));
 }
 
 function rowToScanModuleStatus(row: ScanModuleStatusRow): ScanModuleStatusRecord {
@@ -946,8 +1004,11 @@ function rowToScanModuleStatus(row: ScanModuleStatusRow): ScanModuleStatusRecord
   });
 }
 
-function rowToEvidenceCoverage(row: EvidenceCoverageRow): ScanEvidenceCoverage {
-  return parseScanEvidenceCoverageContract({
+function rowToEvidenceCoverage(
+  row: EvidenceCoverageRow,
+  installations: readonly EmulatorInstallationEvidence[] = [],
+): ScanEvidenceCoverage {
+  const candidate = {
     scanId: row.scan_id,
     sourceId: row.source_id,
     label: row.label,
@@ -960,7 +1021,13 @@ function rowToEvidenceCoverage(row: EvidenceCoverageRow): ScanEvidenceCoverage {
     failureReason: row.failure_reason,
     limitations: parseJson<string[]>(row.limitations_json, []),
     details: parseJson<Record<string, string | number | boolean | null>>(row.details_json, {}),
-  });
+  };
+  return parseScanEvidenceCoverageContract(
+    normalizeStoredCoverageRecord(
+      candidate as Record<string, unknown>,
+      installations,
+    ) as typeof candidate,
+  );
 }
 
 function rowToBaseline(row: BaselineRow): Baseline {
@@ -979,8 +1046,11 @@ function rowToBaseline(row: BaselineRow): Baseline {
   });
 }
 
-function rowToBaselineEntry(row: BaselineEntryRow): BaselineEntry {
-  return parseBaselineEntry({
+function rowToBaselineEntry(
+  row: BaselineEntryRow,
+  installations: readonly EmulatorInstallationEvidence[] = [],
+): BaselineEntry {
+  const candidate = {
     key: row.entry_key,
     kind: row.kind,
     label: row.label,
@@ -992,7 +1062,8 @@ function rowToBaselineEntry(row: BaselineEntryRow): BaselineEntry {
     productName: row.product_name,
     version: row.version,
     attributes: parseJson<Record<string, string>>(row.attributes_json, {}),
-  });
+  };
+  return parseBaselineEntry(normalizeStoredBaselineEntry(candidate, installations));
 }
 
 function rowToScanAiAnalysis(row: ScanAiAnalysisRow): ScanAiAnalysis {
@@ -1056,6 +1127,32 @@ function runInTransaction(db: DatabaseSync, work: () => void): void {
  * contract, so a stored job can never silently violate lifecycle invariants.
  */
 export function createScannerPersistence(db: DatabaseSync): ScanPersistencePort {
+  function loadInstallationMap(
+    scanId: string,
+  ): Map<string, EmulatorInstallationEvidence> {
+    const rows = db
+      .prepare("SELECT * FROM scan_emulator_evidence WHERE scan_id = ?")
+      .all(scanId) as unknown as EmulatorEvidenceRow[];
+    const map = new Map<string, EmulatorInstallationEvidence>();
+    for (const row of rows) {
+      const installation = rowToEmulatorEvidence(row);
+      map.set(installation.evidenceId, installation);
+    }
+    return map;
+  }
+
+  function loadInstallationsForScans(
+    scanIds: Iterable<string>,
+  ): EmulatorInstallationEvidence[] {
+    const installations = new Map<string, EmulatorInstallationEvidence>();
+    for (const candidateScanId of new Set(scanIds)) {
+      for (const installation of loadInstallationMap(candidateScanId).values()) {
+        installations.set(installation.evidenceId, installation);
+      }
+    }
+    return [...installations.values()];
+  }
+
   function writeJob(job: ScanJob): void {
     db.prepare(
       `INSERT INTO scanner_jobs (
@@ -1280,7 +1377,9 @@ export function createScannerPersistence(db: DatabaseSync): ScanPersistencePort 
       const row = db
         .prepare("SELECT * FROM scanner_emulator_discovery WHERE scan_id = ?")
         .get(scanId) as EmulatorDiscoveryRow | undefined;
-      return row ? rowToEmulatorDiscovery(row) : null;
+      if (!row) return null;
+      const installations = [...loadInstallationMap(scanId).values()];
+      return rowToEmulatorDiscovery(row, installations);
     },
 
     async appendEmulatorFileEvidence(scanId, files) {
@@ -1332,7 +1431,8 @@ export function createScannerPersistence(db: DatabaseSync): ScanPersistencePort 
                  LIMIT ? OFFSET ?`,
               )
               .all(scanId, installationEvidenceId, limit, offset) as unknown as EmulatorFileEvidenceRow[]);
-      return rows.map(rowToEmulatorFileEvidence);
+      const installations = loadInstallationMap(scanId);
+      return rows.map((row) => rowToEmulatorFileEvidence(row, installations));
     },
 
     async saveBaselineState(scanId, state) {
@@ -1401,7 +1501,8 @@ export function createScannerPersistence(db: DatabaseSync): ScanPersistencePort 
            LIMIT ? OFFSET ?`,
         )
         .all(scanId, limit, offset) as unknown as IntegrityAssessmentRow[];
-      return rows.map(rowToIntegrityAssessment);
+      const installations = loadInstallationMap(scanId);
+      return rows.map((row) => rowToIntegrityAssessment(row, installations));
     },
 
     async saveSecurityPosture(scanId, posture) {
@@ -1592,7 +1693,14 @@ export function createScannerPersistence(db: DatabaseSync): ScanPersistencePort 
            LIMIT ? OFFSET ?`,
         )
         .all(scanId, limit, offset) as unknown as HistoryChangeRow[];
-      return rows.map(rowToHistoryChange);
+      const scanIds = new Set<string>([scanId]);
+      for (const row of rows) {
+        if (typeof row.previous_scan_id === "string") {
+          scanIds.add(row.previous_scan_id);
+        }
+      }
+      const installations = loadInstallationsForScans(scanIds);
+      return rows.map((row) => rowToHistoryChange(row, installations));
     },
 
     async saveScanModuleStatus(status) {
@@ -1730,7 +1838,8 @@ export function createScannerPersistence(db: DatabaseSync): ScanPersistencePort 
            ORDER BY source_id ASC`,
         )
         .all(scanId) as unknown as EvidenceCoverageRow[];
-      return rows.map(rowToEvidenceCoverage);
+      const installations = [...loadInstallationMap(scanId).values()];
+      return rows.map((row) => rowToEvidenceCoverage(row, installations));
     },
 
     async saveBaseline(baseline, entries) {
@@ -1829,7 +1938,14 @@ export function createScannerPersistence(db: DatabaseSync): ScanPersistencePort 
            ORDER BY entry_key ASC`,
         )
         .all(baselineId) as unknown as BaselineEntryRow[];
-      return rows.map(rowToBaselineEntry);
+      const baselineRow = db
+        .prepare("SELECT scan_id FROM scan_baselines WHERE baseline_id = ?")
+        .get(baselineId) as { scan_id: string } | undefined;
+      const installations =
+        baselineRow === undefined
+          ? []
+          : [...loadInstallationMap(baselineRow.scan_id).values()];
+      return rows.map((row) => rowToBaselineEntry(row, installations));
     },
 
     async retireBaseline(baselineId, retiredAt) {
@@ -1874,7 +1990,23 @@ export function createScannerPersistence(db: DatabaseSync): ScanPersistencePort 
       } catch {
         throw new Error(`Stored baseline comparison "${row.comparison_id}" is not valid JSON.`);
       }
-      return parseBaselineComparison(payload);
+      const comparison = payload as { baselineScanId?: unknown } | null;
+      const families = new Set<string>();
+      if (comparison !== null && typeof comparison === "object") {
+        for (const candidateScanId of [comparison.baselineScanId, scanId]) {
+          if (typeof candidateScanId !== "string") continue;
+          for (const installation of loadInstallationMap(candidateScanId).values()) {
+            if (installation.family === "msi-5" || installation.family === "msi-4") {
+              families.add(installation.family);
+            }
+          }
+        }
+      }
+      const resolvedMsiFamily =
+        families.has("msi-4") && !families.has("msi-5") ? "msi-4" : "msi-5";
+      return parseBaselineComparison(
+        normalizeStoredBaselineComparison(payload, resolvedMsiFamily),
+      );
     },
 
     async listScanAnalyses(scanId, { limit, offset }) {      const rows = db
@@ -1923,7 +2055,25 @@ export function createScannerPersistence(db: DatabaseSync): ScanPersistencePort 
       } catch {
         throw new Error(`Stored investigation report "${row.report_id}" is not valid JSON.`);
       }
-      return parseInvestigationReport(payload);
+      const scanIds = new Set<string>([scanId]);
+      const previousScanId =
+        typeof payload === "object" &&
+        payload !== null &&
+        "historicalChanges" in payload &&
+        typeof payload.historicalChanges === "object" &&
+        payload.historicalChanges !== null &&
+        "previousScanId" in payload.historicalChanges &&
+        typeof payload.historicalChanges.previousScanId === "string"
+          ? payload.historicalChanges.previousScanId
+          : null;
+      if (previousScanId !== null) {
+        scanIds.add(previousScanId);
+      }
+      const installations = loadInstallationsForScans(scanIds);
+      const currentInstallations = [...loadInstallationMap(scanId).values()];
+      return parseInvestigationReport(
+        normalizeStoredInvestigationReport(payload, installations, currentInstallations),
+      );
     },
 
     async appendScanEvents(scanId, events: readonly ScanEventInput[]) {

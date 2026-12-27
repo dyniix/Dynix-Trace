@@ -28,18 +28,18 @@ const VALID_SIGNATURE = {
 
 function installation(
   installPath: string | null,
-  family: "bluestacks-5" | "msi-app-player" = "bluestacks-5",
+  family: "bluestacks-5" | "msi-5" = "bluestacks-5",
   index = 0,
 ): EmulatorInstallationEvidence {
   return parseEmulatorInstallationContract({
     evidenceId: `scan-test:emulator:${family}:${index}`,
     scanId: "scan-test",
     family,
-    productName: family === "bluestacks-5" ? "BlueStacks 5" : "MSI App Player",
+    productName: family === "bluestacks-5" ? "BlueStacks 5" : "MSI App Player 5",
     observedVersion: "5.4.70.1001",
     normalizedVersion: { major: 5, minor: 4, build: 70, revision: 1001 },
     versionMatch: "MATCH",
-    targetVersion: "5.4",
+    targetVersion: "5",
     installPath,
     category: "CONFIRMED",
     confidence: "OBSERVED",
@@ -61,7 +61,7 @@ function installation(
   });
 }
 
-function ruleFor(family: "bluestacks-5" | "msi-app-player", relativePaths: string[]): EmulatorFileSelectionRule[] {
+function ruleFor(family: "bluestacks-5" | "msi-5", relativePaths: string[]): EmulatorFileSelectionRule[] {
   return [{ family, label: "test rules", relativePaths }];
 }
 

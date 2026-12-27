@@ -110,11 +110,9 @@ export function emulatorCoverageDetails(
   let compatibilityStatus: EmulatorCompatibilityStatus = "UNVERIFIED";
   if (observed !== null) {
     const observedParts = observed.split(".");
-    const targetParts = targetVersion.split(".");
-    const targetMajor = Number(targetParts[0]);
+    const targetMajor = Number(targetVersion.split(".")[0]);
     const matches =
-      targetVersion === "any" ||
-      (Number.isInteger(targetMajor) && Number(observedParts[0]) === targetMajor);
+      Number.isInteger(targetMajor) && Number(observedParts[0]) === targetMajor;
     compatibilityStatus = matches ? "SUPPORTED_TARGET" : "VERSION_MISMATCH";
     if (compatibilityStatus === "VERSION_MISMATCH") {
       missingEvidence.push(
