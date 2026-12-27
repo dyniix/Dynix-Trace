@@ -1,11 +1,21 @@
 # Phase 6A–6E — Real authentication
 
-Status: **implemented and tested against fakes; live provider/email flows not
-executed** (no credentials in this environment).
+Status: **implemented and tested against fakes and a local mock SMTP server;
+live SMTP provider handshake verified with a probe address (no real mailbox
+delivered); full interactive OAuth consent not executed here**.
 
 Email verification was **removed by product decision**: DYNIX TRACE is a local
 desktop-style app with no cloud mail service, so a password account is usable
 immediately after registration. Password reset remains email-token based.
+
+**Cleanup (2026-12-27):** the last verification leftovers were removed — the
+unused `verificationMessage` helper, `markEmailVerified` repository function and
+`email_verification` token kind are gone; a fresh database constrains
+`auth_tokens.kind` to `password_reset`; and `ensureAuthSchema` idempotently
+backfills `users.email_verified_at = COALESCE(created_at, updated_at)` for local
+password accounts that still had `NULL`. The real local database's legacy
+`dynixprime@gmail.com` row was backfilled the same way. Google/GitHub OAuth
+accounts and their provider-verified identities are unchanged.
 
 ## Scope delivered
 
@@ -52,7 +62,7 @@ browser ── HttpOnly cookie ──▶ Fastify (127.0.0.1:3001)
 | POST | `/api/auth/logout` | `200 { ok }` |
 | GET | `/api/auth/me` | `200 { user }` / `401` |
 | GET | `/api/auth/providers` | configured flags (no secrets) |
-| POST | `/api/auth/password/forgot` | `200 { ok }` |
+| POST | `/api/auth/password/forgot` | `202 { status: "accepted", emailDelivered }` |
 | POST | `/api/auth/password/reset` | `200 { ok }` (revokes sessions) |
 | GET | `/api/auth/google/start` / `callback` | `302` |
 | GET | `/api/auth/github/start` / `callback` | `302` |
@@ -88,15 +98,17 @@ GitHub: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_CALLBACK_URL`
 
 ## Test evidence
 
-- `server`: 585/585 (`npm test`), including `tests/auth.test.ts` (17):
-  hashing, register/duplicate/validation, immediate sign-in after register,
-  generic login errors, reset + replay + session revocation, session
-  expiry/logout, rate limiting (429 on 11th), enforcement hook, provider
-  status, Google PKCE URL, bad state, Google create/reuse, link-conflict
-  rejection, GitHub verified/unverified, provider error.
-- root: 140/140 (`npx vitest run --maxWorkers=2 --no-file-parallelism`),
-  including 10 sign-up flows (including the OAuth-return welcome sequence)
-  and 4 session-client tests.
+- `server`: 629 tests, 628 passed, 1 skipped on this host (`npm test`),
+  including `tests/auth.test.ts` (19): hashing, register/duplicate/validation
+  with immediate `emailVerified: true` on register/login/`/me` and an empty
+  outbox, legacy local-account backfill, generic login errors, reset + replay +
+  session revocation, session expiry/logout, rate limiting (429 on 11th),
+  enforcement hook, provider status, Google PKCE URL, bad state, Google
+  create/reuse, link-conflict rejection, GitHub verified/unverified, provider
+  error. `tests/smtp.test.ts` adds 16 SMTP transport/env/end-to-end tests.
+- root: 18 files / 158 tests (`npx vitest run --maxWorkers=2 --no-file-parallelism`),
+  including sign-up flows (including the OAuth-return welcome sequence) and
+  session-client tests.
 - `npm run typecheck` (both) and `npm run build` pass.
 - Manual smoke against the real backend: register → login → `/me` → enforced
   `/api/scans` 401/200 → logout → `/me` 401.

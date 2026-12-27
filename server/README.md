@@ -653,12 +653,12 @@ Step-by-step provider setup and troubleshooting: [`docs/oauth-setup.md`](../docs
 
 | Method | Path | Notes |
 |---|---|---|
-| `POST` | `/api/auth/register` | Email + password (min 8 chars). Returns 201 without revealing whether the email exists. |
+| `POST` | `/api/auth/register` | Email + password (min 8 chars). Returns 201 without revealing whether the email exists. Local accounts are usable immediately; there is no email verification step (`emailVerified: true`). |
 | `POST` | `/api/auth/login` | Generic `INVALID_CREDENTIALS` for unknown email or wrong password. |
 | `POST` | `/api/auth/logout` | Revokes the session and clears the cookie. |
 | `GET` | `/api/auth/me` | Current user, or `401 UNAUTHENTICATED`. |
 | `GET` | `/api/auth/providers` | Which providers are configured (never exposes secrets). |
-| `POST` | `/api/auth/password/forgot` | Single-use token, 1 h TTL, always 200. |
+| `POST` | `/api/auth/password/forgot` | Single-use reset token, 1 h TTL; always `202 { status: "accepted", emailDelivered }` (no account enumeration). |
 | `POST` | `/api/auth/password/reset` | Revokes every session for the account. |
 | `GET` | `/api/auth/google/start` / `callback` | OIDC + PKCE S256 + nonce; state bound to a second cookie. |
 | `GET` | `/api/auth/github/start` / `callback` | OAuth 2.0; requires a verified email. |
@@ -685,9 +685,12 @@ the query string.
 
 ### Email delivery
 
-`EMAIL_PROVIDER=none` (default) is honest about the limitation: registration
-succeeds, the UI says the email could not be sent, and the token is never
-logged or returned. Set `EMAIL_PROVIDER=file` to append messages to
+Local password accounts need no email verification at all: registration
+returns an immediately usable account and the API reports `emailVerified: true`.
+The email transport is used only for password-reset links. `EMAIL_PROVIDER=none`
+(default) is honest about the limitation: the reset request is accepted, the
+UI says the email could not be sent, and the token is never logged or returned.
+Set `EMAIL_PROVIDER=file` to append messages to
 `server/.data/dev-mail/outbox.jsonl` (mode 0600, refused in production) and
 copy the link from there.
 
@@ -718,11 +721,15 @@ Actual delivery still needs a real provider account's credentials.
 - OAuth state rows expire after 10 minutes and are single-use.
 - An OAuth identity is never merged into an existing local account by email;
   the client receives `ACCOUNT_LINK_REQUIRED` instead.
+- Local password accounts have no verification gate. `ensureAuthSchema` stamps
+  `email_verified_at = COALESCE(created_at, updated_at)` on any legacy local
+  row that still had `NULL`; Google/GitHub accounts and their provider-verified
+  identities are untouched.
 
 ## Tests
 
 ```powershell
-npm test        # node:test - 628 tests (627 passed, 1 skipped on this host)
+npm test        # node:test - 629 tests (628 passed, 1 skipped on this host)
 npm run typecheck
 ```
 

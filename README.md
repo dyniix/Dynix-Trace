@@ -61,8 +61,9 @@ declares cheating.
    interpretations and a per-scan investigation report exported as JSON or
    escaped Markdown.
 5. **Account gate**: email/password (Argon2id) and Google/GitHub OAuth are
-   available; the browser holds only an opaque `HttpOnly` session cookie.
-   Scans identify the signed-in user but are not ownership-scoped.
+   available; local password accounts sign in immediately with no email
+   verification step, and the browser holds only an opaque `HttpOnly` session
+   cookie. Scans identify the signed-in user but are not ownership-scoped.
 
 ### Native desktop app and setup installer
 

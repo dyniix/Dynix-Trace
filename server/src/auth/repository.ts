@@ -115,12 +115,6 @@ export function createUser(db: DatabaseSync, input: NewUser): UserRecord {
   return created;
 }
 
-export function markEmailVerified(db: DatabaseSync, userId: string, nowMs: number = Date.now()): void {
-  db.prepare(
-    "UPDATE users SET email_verified_at = ?, updated_at = ? WHERE id = ? AND email_verified_at IS NULL",
-  ).run(isoNow(nowMs), isoNow(nowMs), userId);
-}
-
 export function updatePasswordHash(
   db: DatabaseSync,
   userId: string,
@@ -288,7 +282,7 @@ export function revokeAllUserSessions(
   return Number(result.changes);
 }
 
-export type AuthTokenKind = "email_verification" | "password_reset";
+export type AuthTokenKind = "password_reset";
 
 export function insertAuthToken(
   db: DatabaseSync,

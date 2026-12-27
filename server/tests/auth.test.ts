@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { after, describe, it } from "node:test";
 import { createTestApp, type TestContext } from "./helpers.ts";
 
@@ -89,6 +91,24 @@ describe("local authentication", () => {
     assert.equal(body.user.email, "person@example.com");
     assert.equal(body.user.emailVerified, true);
 
+    // A local password account never has a verification gate: the first
+    // response already reports it verified and no token/mail is produced.
+    const loginAfterRegister = await ctx.app.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      payload: { email: "person@example.com", password: "password123" },
+    });
+    assert.equal(loginAfterRegister.statusCode, 200);
+    assert.equal((loginAfterRegister.json().user as { emailVerified: boolean }).emailVerified, true);
+    const meAfterRegister = await ctx.app.inject({
+      method: "GET",
+      url: "/api/auth/me",
+      cookies: { dynix_session: sessionCookie(loginAfterRegister) },
+    });
+    assert.equal(meAfterRegister.statusCode, 200);
+    assert.equal((meAfterRegister.json().user as { emailVerified: boolean }).emailVerified, true);
+    assert.equal(readOutbox(ctx).length, 0);
+
     const duplicate = await ctx.app.inject({
       method: "POST",
       url: "/api/auth/register",
@@ -152,6 +172,63 @@ describe("local authentication", () => {
     });
     assert.equal(login.statusCode, 200);
     assert.ok(sessionCookie(login).length > 20);
+  });
+
+  it("backfills legacy local password accounts that were stored unverified", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dynix-backfill-"));
+    const dbPath = join(dir, "dynix-trace.sqlite");
+    let first: TestContext | null = null;
+    let second: TestContext | null = null;
+    try {
+      first = await createTestApp({ dbPath });
+      const register = await first.app.inject({
+        method: "POST",
+        url: "/api/auth/register",
+        payload: verifiedUser,
+      });
+      assert.equal(register.statusCode, 201);
+      await first.cleanup();
+      first = null;
+
+      // Simulate a local account created by a build that required email
+      // verification, leaving the timestamp NULL.
+      const raw = new DatabaseSync(dbPath);
+      raw
+        .prepare("UPDATE users SET email_verified_at = NULL WHERE email = ?")
+        .run(verifiedUser.email);
+      const legacy = raw
+        .prepare("SELECT email_verified_at, created_at FROM users WHERE email = ?")
+        .get(verifiedUser.email) as { email_verified_at: string | null; created_at: string };
+      assert.equal(legacy.email_verified_at, null);
+      raw.close();
+
+      second = await createTestApp({ dbPath });
+      const login = await second.app.inject({
+        method: "POST",
+        url: "/api/auth/login",
+        payload: verifiedUser,
+      });
+      assert.equal(login.statusCode, 200);
+      assert.equal((login.json().user as { emailVerified: boolean }).emailVerified, true);
+      const me = await second.app.inject({
+        method: "GET",
+        url: "/api/auth/me",
+        cookies: { dynix_session: sessionCookie(login) },
+      });
+      assert.equal(me.statusCode, 200);
+      assert.equal((me.json().user as { emailVerified: boolean }).emailVerified, true);
+
+      const check = new DatabaseSync(dbPath, { readOnly: true });
+      const backfilled = check
+        .prepare("SELECT email_verified_at FROM users WHERE email = ?")
+        .get(verifiedUser.email) as { email_verified_at: string };
+      check.close();
+      assert.equal(backfilled.email_verified_at, legacy.created_at);
+    } finally {
+      if (first !== null) await first.cleanup();
+      if (second !== null) await second.cleanup();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("resets a password, rejects replay, and invalidates existing sessions", async () => {

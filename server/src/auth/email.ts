@@ -13,7 +13,7 @@ import { sendSmtpMail, type SmtpConfig } from "./smtp.ts";
  * - `none`  - nothing is delivered; the API reports `not_configured`.
  * - `file`  - a development outbox on the local disk. It is refused when
  *             NODE_ENV=production, so a production deployment cannot silently
- *             write verification tokens to a file.
+ *             write password-reset tokens to a file.
  * - `smtp`  - live delivery through an SMTP submission server (TLS required
  *             unless explicitly relaxed for a local relay). Credentials come
  *             from the server environment and are never returned by the API.
@@ -91,27 +91,6 @@ export function createEmailProvider(config: EmailProviderConfig): EmailProvider 
     async send() {
       return NOT_CONFIGURED;
     },
-  };
-}
-
-export function verificationMessage(
-  appOrigin: string,
-  email: string,
-  token: string,
-  ttlHours: number,
-): EmailMessage {
-  const link = `${appOrigin.replace(/\/+$/, "")}/#verify/${encodeURIComponent(token)}`;
-  return {
-    to: email,
-    subject: "Verify your DYNIX TRACE email address",
-    text: [
-      "Verify this email address to finish setting up your DYNIX TRACE account.",
-      "",
-      link,
-      "",
-      `This link expires in ${ttlHours} hours and can be used once.`,
-      "If you did not create this account, ignore this message.",
-    ].join("\n"),
   };
 }
 

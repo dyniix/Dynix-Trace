@@ -44,7 +44,7 @@ CREATE INDEX IF NOT EXISTS idx_oauth_identities_user ON oauth_identities(user_id
 CREATE TABLE IF NOT EXISTS auth_tokens (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL CHECK (kind IN ('email_verification', 'password_reset')),
+  kind TEXT NOT NULL CHECK (kind IN ('password_reset')),
   token_hash TEXT NOT NULL UNIQUE,
   created_at TEXT NOT NULL,
   expires_at TEXT NOT NULL,
@@ -81,6 +81,15 @@ CREATE INDEX IF NOT EXISTS idx_oauth_states_expiry ON oauth_states(expires_at);
 
 export function ensureAuthSchema(db: DatabaseSync): void {
   db.exec(AUTH_SCHEMA);
+  // Local password accounts have no verification step at all. Rows created
+  // before auto-verification (or by an older build) still carry a NULL
+  // timestamp; stamp them so the API never reports a local account as
+  // unverified.
+  db.prepare(
+    `UPDATE users
+        SET email_verified_at = COALESCE(created_at, updated_at)
+      WHERE password_hash IS NOT NULL AND email_verified_at IS NULL`,
+  ).run();
 }
 
 /** Deletes expired or consumed one-shot rows. Called opportunistically. */
