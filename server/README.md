@@ -369,10 +369,16 @@ A whole major line matches its target (`5.x` matches `"5"`, `4.x` matches
   `WOW6432Node`, HKCU + `WOW6432Node`) through one fixed PowerShell script,
   plus a bounded marker-existence probe of the vendor default directories
   (`%ProgramFiles%` / `%ProgramFiles(x86)%` — `BlueStacks_nxt`, `BlueStacks`,
-  `BlueStacks_msi5`, `BlueStacks_msi4`, marker `HD-Player.exe`).
+  `BlueStacks_bgp64`, `BlueStacks_msi5`, `BlueStacks_msi2`,
+  `BlueStacks_msi4`, marker `HD-Player.exe`).
 - Family identity comes from the product display name and the uninstall key
-  (`BlueStacks_nxt` is BlueStacks 5; `BlueStacks`/`BlueStacks4` is
-  BlueStacks 4; `BlueStacks_msi5`/`BlueStacks_msi4` are MSI App Player 5/4).
+  (`BlueStacks_nxt` is BlueStacks 5; `BlueStacks`/`BlueStacks4`/
+  `BlueStacks_bgp64` and "BlueStacks (64-bit)" are BlueStacks 4;
+  `BlueStacks_msi5` is MSI App Player 5; `BlueStacks_msi2` and
+  `BlueStacks_msi4` are MSI App Player 4). The `bgp64` and `msi2` tokens are
+  real installer lineage IDs: BlueStacks 4's 64-bit build ships in
+  `BlueStacks_bgp64`, and MSI App Player 4 ships in `BlueStacks_msi2` even
+  though its product version is 4.x.
   A generic "MSI App Player" name resolves its major line from an explicit
   key or product-name major, otherwise from the reported version; without
   major evidence it stays unclassified. Publisher metadata is not a

@@ -604,3 +604,25 @@ version match) was replaced with four major-line families:
   MSI App Player 4/5) are not present on this machine; family detection is
   fixture-tested and real-install evidence covers BlueStacks 5.x plus the MSI
   6.99 decoy.
+
+## 15. Real-world installer variant hardening (2026-12-27)
+
+- Real installer snapshots exposed two alias gaps: BlueStacks 4 64-bit uses
+  `C:\Program Files\BlueStacks_bgp64`, uninstall key `BlueStacks_bgp64` and
+  display name `BlueStacks (64-bit)`; MSI App Player 4 uses
+  `C:\Program Files\BlueStacks_msi2`, uninstall key `BlueStacks_msi2`
+  (`msi2` is an installer lineage ID, not a product major) and reports 4.x.
+- `server/src/scanner/windows/emulator-discovery.ts` now classifies both as
+  `bluestacks-4` and `msi-4`, probes `BlueStacks_bgp64` and `BlueStacks_msi2`
+  under both program-file roots (12 bounded candidates), and prefers the
+  default directory name matching the uninstall key when inferring an
+  unlocated installation. Conflicting BlueStacks/MSI evidence still returns
+  `null`.
+- `server/tests/windows-emulator.test.ts` covers alias classification, conflict
+  rejection, real-directory marker probes and key-matched path inference.
+- Verification: targeted emulator tests 58/58; full server suite **631 tests
+  (630 pass, 1 skip)**; server and root typechecks clean; frontend **18 files /
+  158 tests** passed. Real BlueStacks 4/5 and MSI App Player 4 installs remain
+  absent on this machine, so these aliases are snapshot/fixture-verified, not
+  live-install-verified. Controlled demo: acceptable. Public "all four families"
+  claim: recommend scanning one genuine installer per missing family.

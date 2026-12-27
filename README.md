@@ -244,7 +244,11 @@ technical detail and API table.
   a verified vendor hash baseline (none exists in the repo; comparisons stay
   informational); genuine live installations of all four supported emulator
   families also remain unverified (only the owner's MSI 5-family EveStacks
-  install exists on this machine).
+  install exists on this machine). Discovery recognises the real-world
+  installer variants (`BlueStacks_bgp64` / "BlueStacks (64-bit)" for
+  BlueStacks 4, `BlueStacks_msi2` for MSI App Player 4, `BlueStacks_nxt`
+  for BlueStacks 5, `BlueStacks_msi5` for MSI App Player 5), but fixtures
+  are not a substitute for a genuine install from each family.
 - **Scanner coverage:** process metadata collection is sequential and can be
   slow on large process lists; baseline comparisons are informational until a
   trusted reference set is supplied. Scan modules honestly report skipped,

@@ -26,6 +26,8 @@ const ALL_STATUSES: RawEmulatorSourceStatus[] = [
 test("product classification identifies the four supported families", () => {
   assert.equal(classifyUninstallProduct("MSI App Player", "BlueStacks_msi5"), "msi-5");
   assert.equal(classifyUninstallProduct("MSI App Player", "BlueStacks_msi4"), "msi-4");
+  assert.equal(classifyUninstallProduct("MSI App Player", "BlueStacks_msi2"), "msi-4");
+  assert.equal(classifyUninstallProduct("MSI App Player", "BlueStacks_msi2", "4.280.1.6309"), "msi-4");
   assert.equal(classifyUninstallProduct("MSI App Player 5.4.100.1054", "msi_app_player"), "msi-5");
   assert.equal(classifyUninstallProduct("MSI App Player 4.280.0.1022", "msi_app_player"), "msi-4");
   assert.equal(classifyUninstallProduct("MSI App Player", "msi_app_player", "4.280.0.1022"), "msi-4");
@@ -33,6 +35,11 @@ test("product classification identifies the four supported families", () => {
   assert.equal(classifyUninstallProduct("BlueStacks 5.4.70.1001", "BlueStacks_nxt"), "bluestacks-5");
   assert.equal(classifyUninstallProduct("BlueStacks App Player 5", "SomeKey"), "bluestacks-5");
   assert.equal(classifyUninstallProduct("", "BlueStacks_nxt"), "bluestacks-5");
+  assert.equal(classifyUninstallProduct("BlueStacks (64-bit)", "BlueStacks_bgp64"), "bluestacks-4");
+  assert.equal(
+    classifyUninstallProduct("BlueStacks (64-bit)", "BlueStacks_bgp64", "4.260.0.1001"),
+    "bluestacks-4",
+  );
 });
 
 test("product classification refuses to guess for unrelated or ambiguous entries", () => {
@@ -49,6 +56,10 @@ test("product classification refuses to guess for unrelated or ambiguous entries
   assert.equal(classifyUninstallProduct("MSI App Player", "SomeKey"), null);
   assert.equal(classifyUninstallProduct("MSI App Player", "BlueStacks_msi5", "6.99.99.999"), "msi-5");
   assert.equal(classifyUninstallProduct("MSI App Player 4", "BlueStacks_msi5"), null);
+  assert.equal(classifyUninstallProduct("BlueStacks", "BlueStacks_msi2"), null);
+  assert.equal(classifyUninstallProduct("MSI App Player 5", "BlueStacks_msi2"), null);
+  assert.equal(classifyUninstallProduct("BlueStacks (64-bit)", "BlueStacks_nxt"), null);
+  assert.equal(classifyUninstallProduct("BlueStacks 5", "BlueStacks_bgp64"), null);
 });
 
 test("product classification keeps BlueStacks 4 separate from BlueStacks 5", () => {
@@ -57,6 +68,10 @@ test("product classification keeps BlueStacks 4 separate from BlueStacks 5", () 
   assert.equal(classifyUninstallProduct("BlueStacks", "BlueStacks"), "bluestacks-4");
   assert.equal(classifyUninstallProduct("BlueStacks", "BlueStacks4"), "bluestacks-4");
   assert.equal(classifyUninstallProduct("BlueStacks 4.280.0.1022", "BlueStacks"), "bluestacks-4");
+  assert.equal(classifyUninstallProduct("BlueStacks (64-bit)", "BlueStacks_bgp64"), "bluestacks-4");
+  assert.equal(classifyUninstallProduct("BlueStacks", "BlueStacks_bgp64"), "bluestacks-4");
+  assert.equal(classifyUninstallProduct("BlueStacks (64-bit)", "BlueStacks"), "bluestacks-4");
+  assert.equal(classifyUninstallProduct("BlueStacks 4 (64-bit)", "BlueStacks_bgp64"), "bluestacks-4");
 });
 
 test("product classification trusts uninstall keys when display names are unhelpful", () => {
@@ -79,17 +94,21 @@ test("known-location candidates are bounded and deduplicated", () => {
   assert.deepEqual(both, [
     { family: "bluestacks-5", directory: join("C:\\Program Files", "BlueStacks_nxt") },
     { family: "bluestacks-4", directory: join("C:\\Program Files", "BlueStacks") },
+    { family: "bluestacks-4", directory: join("C:\\Program Files", "BlueStacks_bgp64") },
     { family: "msi-5", directory: join("C:\\Program Files", "BlueStacks_msi5") },
+    { family: "msi-4", directory: join("C:\\Program Files", "BlueStacks_msi2") },
     { family: "msi-4", directory: join("C:\\Program Files", "BlueStacks_msi4") },
     { family: "bluestacks-5", directory: join("C:\\Program Files (x86)", "BlueStacks_nxt") },
     { family: "bluestacks-4", directory: join("C:\\Program Files (x86)", "BlueStacks") },
+    { family: "bluestacks-4", directory: join("C:\\Program Files (x86)", "BlueStacks_bgp64") },
     { family: "msi-5", directory: join("C:\\Program Files (x86)", "BlueStacks_msi5") },
+    { family: "msi-4", directory: join("C:\\Program Files (x86)", "BlueStacks_msi2") },
     { family: "msi-4", directory: join("C:\\Program Files (x86)", "BlueStacks_msi4") },
   ]);
   assert.equal(
     knownLocationDirectories({ ProgramFiles: "C:\\Program Files", "ProgramFiles(x86)": "C:\\Program Files" })
       .length,
-    4,
+    6,
     "the same root is never probed twice",
   );
   assert.deepEqual(knownLocationDirectories({}), []);
@@ -118,6 +137,28 @@ test("the location probe reports a hint only when the product marker exists", ()
       fileExists: () => false,
     }),
     [],
+  );
+});
+
+test("the location probe covers real-world BlueStacks 4 and MSI App Player 4 installer directories", () => {
+  const markers = new Set([
+    join("C:\\Program Files", "BlueStacks_bgp64", "HD-Player.exe"),
+    join("C:\\Program Files", "BlueStacks_msi2", "HD-Player.exe"),
+  ]);
+  const observations = probeKnownInstallLocations({
+    env: { ProgramFiles: "C:\\Program Files" },
+    fileExists: (path) => markers.has(path),
+  });
+
+  assert.deepEqual(
+    observations.map((observation) => ({
+      family: observation.family,
+      installPath: observation.installPath,
+    })),
+    [
+      { family: "bluestacks-4", installPath: join("C:\\Program Files", "BlueStacks_bgp64") },
+      { family: "msi-4", installPath: join("C:\\Program Files", "BlueStacks_msi2") },
+    ],
   );
 });
 
@@ -362,6 +403,56 @@ test("a single unlocated registry entry inherits the vendor default directory as
     true,
     "the MSI App Player 4 major line gets its own directory hint",
   );
+});
+
+test("an unlocated registry entry prefers the default directory matching its uninstall key", async () => {
+  const registry: RegistryReader = {
+    async readUninstallEntries() {
+      return {
+        entries: [
+          {
+            source: "registry-hklm-64",
+            keyName: "BlueStacks_bgp64",
+            displayName: "BlueStacks (64-bit)",
+            displayVersion: "4.150.7.4010",
+            publisher: "BlueStack Systems, Inc.",
+            installLocation: null,
+          },
+          {
+            source: "registry-hklm-64",
+            keyName: "BlueStacks_msi2",
+            displayName: "MSI App Player",
+            displayVersion: "4.80.5.1004",
+            publisher: "BlueStack Systems, Inc.",
+            installLocation: null,
+          },
+        ],
+        sourceStatuses: ALL_STATUSES,
+        warnings: [],
+      };
+    },
+  };
+  const collector = createWindowsEmulatorDiscoveryCollector({
+    registry,
+    environment: {
+      env: { ProgramFiles: "C:\\Program Files" },
+      fileExists: () => true,
+    },
+  });
+
+  const discovery = await collector.discoverEmulators({});
+  const blueStacks4 = discovery.observations.find(
+    (observation) => observation.family === "bluestacks-4" && observation.source === "registry-hklm-64",
+  );
+  const msi4 = discovery.observations.find(
+    (observation) => observation.family === "msi-4" && observation.source === "registry-hklm-64",
+  );
+  assert.ok(blueStacks4);
+  assert.equal(blueStacks4.installPath, join("C:\\Program Files", "BlueStacks_bgp64"));
+  assert.equal(blueStacks4.installPathInferred, true);
+  assert.ok(msi4);
+  assert.equal(msi4.installPath, join("C:\\Program Files", "BlueStacks_msi2"));
+  assert.equal(msi4.installPathInferred, true);
 });
 
 test("an ambiguous family keeps no inferred path", async () => {

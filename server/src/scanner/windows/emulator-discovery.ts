@@ -21,6 +21,13 @@ const MSI_5_NAME_PATTERN = /msi\s+app\s+player\s+5(?:\s|$|[.,(_-])/i;
 const MSI_4_NAME_PATTERN = /msi\s+app\s+player\s+4(?:\s|$|[.,(_-])/i;
 const MSI_5_KEY_PATTERN = /(?:^|[\s_-])msi(?:[\s_-]*(?:app[\s_-]*)?player)?[\s_-]?5$/i;
 const MSI_4_KEY_PATTERN = /(?:^|[\s_-])msi(?:[\s_-]*(?:app[\s_-]*)?player)?[\s_-]?4$/i;
+/**
+ * Real MSI App Player 4 installers use `BlueStacks_msi2` as the uninstall key
+ * and `C:\Program Files\BlueStacks_msi2` as the default directory even though
+ * the product version is 4.x. The digit is an installer lineage ID, not the
+ * product major.
+ */
+const MSI_4_KEY_ALIAS_PATTERN = /^bluestacks[\s_-]?msi2$/i;
 const MSI_KEY_PATTERN = /(?:^|[\s_-])msi(?:[\s_-]*(?:app[\s_-]*)?player)?(?:$|[\s_-])/i;
 const BLUESTACKS_5_NAME_PATTERNS = [
   /^bluestacks\s+5(?:\s|$|[.,(_-])/i,
@@ -29,9 +36,11 @@ const BLUESTACKS_5_NAME_PATTERNS = [
 const BLUESTACKS_4_NAME_PATTERNS = [
   /^bluestacks\s+4(?:\s|$|[.,(_-])/i,
   /bluestacks\s+app\s+player\s+4/i,
+  // BlueStacks 4's 64-bit installer ships as "BlueStacks (64-bit)".
+  /^bluestacks\s*(?:\(\s*)?64[\s-]?bit\s*\)?/i,
 ];
 const BLUESTACKS_5_KEY_PATTERN = /^bluestacks[\s_-]?nxt$/i;
-const BLUESTACKS_4_KEY_PATTERN = /^bluestacks(?:[\s_-]?4)?$/i;
+const BLUESTACKS_4_KEY_PATTERN = /^bluestacks(?:[\s_-]?(?:4|bgp64))?$/i;
 
 function majorFamilyFromVersion(displayVersion: string | null | undefined): 4 | 5 | null {
   if (typeof displayVersion !== "string") {
@@ -63,6 +72,11 @@ function majorFamilyFromVersion(displayVersion: string | null | undefined): 4 | 
  * resolved to the 5 or 4 line by an explicit key or product-name major,
  * otherwise by the reported display version; without any major evidence it
  * is left unclassified rather than assigned a product-level target.
+ *
+ * Vendor installer lineage aliases are honoured: BlueStacks 4's 64-bit build
+ * uses `BlueStacks_bgp64` / "BlueStacks (64-bit)", and MSI App Player 4 uses
+ * `BlueStacks_msi2`. The trailing digits in those names are installer lineage
+ * IDs and do not describe the product major line.
  */
 export function classifyUninstallProduct(
   displayName: string,
@@ -81,7 +95,7 @@ export function classifyUninstallProduct(
     : null;
   const msiKeyMajor = MSI_5_KEY_PATTERN.test(key)
     ? 5
-    : MSI_4_KEY_PATTERN.test(key)
+    : MSI_4_KEY_PATTERN.test(key) || MSI_4_KEY_ALIAS_PATTERN.test(key)
       ? 4
       : null;
   const msiKey = msiKeyMajor !== null || MSI_KEY_PATTERN.test(key);
@@ -149,7 +163,9 @@ export function knownLocationDirectories(
     for (const candidate of [
       { family: "bluestacks-5" as const, directory: join(root, "BlueStacks_nxt") },
       { family: "bluestacks-4" as const, directory: join(root, "BlueStacks") },
+      { family: "bluestacks-4" as const, directory: join(root, "BlueStacks_bgp64") },
       { family: "msi-5" as const, directory: join(root, "BlueStacks_msi5") },
+      { family: "msi-4" as const, directory: join(root, "BlueStacks_msi2") },
       { family: "msi-4" as const, directory: join(root, "BlueStacks_msi4") },
     ]) {
       const key = candidate.directory.toLowerCase();
@@ -193,6 +209,29 @@ export function probeKnownInstallLocations(
     });
   }
   return observations;
+}
+
+function locationHintForFamily(
+  hints: readonly RawEmulatorObservation[],
+  family: EmulatorFamily,
+  registryKey: string,
+): RawEmulatorObservation | undefined {
+  const candidates = hints.filter((hint) => hint.family === family);
+  const normalizedKey = registryKey.trim().toLowerCase();
+  if (normalizedKey.length > 0) {
+    const matchingDirectory = candidates.find((hint) => {
+      const installPath = hint.installPath;
+      if (typeof installPath !== "string" || installPath.length === 0) {
+        return false;
+      }
+      const segments = installPath.split(/[\\/]/);
+      return segments[segments.length - 1]?.toLowerCase() === normalizedKey;
+    });
+    if (matchingDirectory !== undefined) {
+      return matchingDirectory;
+    }
+  }
+  return candidates[0];
 }
 
 function abortError(): Error {
@@ -263,7 +302,7 @@ export function createWindowsEmulatorDiscoveryCollector(
         let installPath = entry.installLocation;
         let installPathInferred = false;
         if (installPath === null && unlocatedPerFamily.get(family) === 1) {
-          const hint = locationHints.find((candidate) => candidate.family === family);
+          const hint = locationHintForFamily(locationHints, family, entry.keyName);
           if (hint !== undefined) {
             installPath = hint.installPath ?? null;
             installPathInferred = installPath !== null;
