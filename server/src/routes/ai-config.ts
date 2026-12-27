@@ -54,6 +54,7 @@ export function registerAiConfigRoutes(app: FastifyInstance, aiConfig: AiConfigS
 
   app.get("/api/ai/config", { preHandler: requireLocalAdmin }, async () => ({
     config: aiConfig.getMetadata(),
+    locked: aiConfig.isLocked(),
   }));
 
   app.put("/api/ai/config", { preHandler: requireLocalAdmin }, async (request) => {

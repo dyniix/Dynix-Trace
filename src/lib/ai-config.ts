@@ -57,7 +57,34 @@ export class AiApiError extends Error {
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
+type DynixTraceRuntimeBridge = {
+  apiBaseUrl?: unknown;
+  desktop?: unknown;
+};
+
+const RUNTIME_LOOPBACK_BASE_URL = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d{1,5}$/i;
+
+function resolveRuntimeBaseUrl(): string | null {
+  const bridge = (globalThis as { dynixTrace?: DynixTraceRuntimeBridge }).dynixTrace;
+  const candidate = bridge?.apiBaseUrl;
+  if (typeof candidate !== "string") return null;
+  const normalized = candidate.trim().replace(/\/+$/, "");
+  if (!RUNTIME_LOOPBACK_BASE_URL.test(normalized)) return null;
+  const port = Number.parseInt(normalized.slice(normalized.lastIndexOf(":") + 1), 10);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+  const host = normalized.slice("http://".length, normalized.lastIndexOf(":"));
+  return `http://${host.toLowerCase()}:${port}`;
+}
+
+/** True only inside the packaged desktop shell, where the AI config is locked. */
+export function isDesktopRuntime(): boolean {
+  const bridge = (globalThis as { dynixTrace?: DynixTraceRuntimeBridge }).dynixTrace;
+  return bridge?.desktop === true;
+}
+
 function resolveDefaultBaseUrl(): string {
+  const runtimeBaseUrl = resolveRuntimeBaseUrl();
+  if (runtimeBaseUrl !== null) return runtimeBaseUrl;
   const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
   const configured = env?.VITE_AI_API_URL;
   return configured && configured.length > 0 ? configured : DEFAULT_AI_API_URL;

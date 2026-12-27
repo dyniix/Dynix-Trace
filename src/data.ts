@@ -250,9 +250,11 @@ export const EVIDENCE = {
     "No suspicious findings were recorded, but some checks were incomplete — review the warnings below.",
   verdictCleanNote: "This covers only the checks in this scan. It is not proof that the PC is clean.",
   verdictSuspiciousTitle: "Suspicious signs found",
-  verdictSuspiciousBody: "Some recorded activity on this PC needs a closer look.",
+  verdictSuspiciousBody:
+    "Some recorded activity on this PC needs a closer look. Unsigned apps and tools can cause this — it is not proof of hacking.",
   verdictDangerTitle: "Hacker signs found",
-  verdictDangerBody: "This scan recorded suspicious activity that looks like a hacker or cheat tool.",
+  verdictDangerBody:
+    "This scan found a hacking-style pattern (for example a system binary name running from an unexpected location, or a file that differs from a verified reference). Review the evidence below.",
   verdictRunningTitle: "Scan still running",
   verdictRunningBody: "The verdict will appear as soon as the scan finishes.",
   verdictSignalsLabel: "Top signals",

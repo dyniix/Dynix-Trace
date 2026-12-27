@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import Hero from "@/components/ui/hero";
 
@@ -19,6 +19,26 @@ vi.mock("@/lib/active-scan", () => ({
     inProgress: false,
   }),
 }));
+
+describe("AI config panel visibility", () => {
+  const originalBridge = window.dynixTrace;
+
+  afterEach(() => {
+    window.dynixTrace = originalBridge;
+  });
+
+  it("hides the AI configuration trigger in the installed desktop runtime", () => {
+    window.dynixTrace = {
+      apiBaseUrl: "http://127.0.0.1:41234",
+      desktop: true,
+      platform: "win32",
+    };
+    render(<Hero onSignOut={() => {}} />);
+
+    expect(screen.queryByRole("button", { name: "AI ACTIVE" })).toBeNull();
+    expect(screen.getByText("AI ACTIVE")).toBeTruthy();
+  });
+});
 
 describe("Phase 5 sign-out control", () => {
   it("offers a sign-out button in the navigation", () => {

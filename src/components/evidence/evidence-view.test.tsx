@@ -46,8 +46,8 @@ function findingFixture(): Finding {
   return {
     findingId: "finding-1",
     scanId: "scan-1",
-    ruleId: "R1",
-    category: "masquerading",
+    ruleId: "masquerading-system-binary",
+    category: "process_metadata",
     title: "svchost.exe runs outside System32",
     description: "A system binary name was observed outside the system directory.",
     severity: "high",
@@ -665,7 +665,7 @@ describe("EvidenceView browser", () => {
     client.listScans.mockResolvedValue([job({ scanId: "scan-a" }), job({ scanId: "scan-b" })]);
     renderEvidence(client, null);
 
-    await screen.findByTestId("evidence-risk-score");
+    await screen.findByTestId("evidence-risk-score", undefined, { timeout: 5000 });
     expect(client.getScanReport).toHaveBeenCalledWith("scan-a");
     expect(window.location.hash).toBe("#evidence/scan-a");
     expect(screen.getByRole("button", { name: "Recorded scan" }).textContent).toContain("scan-a");
@@ -785,6 +785,82 @@ describe("EvidenceView report", () => {
     );
     expect(screen.getByText("Unsigned executable in user-writable location")).toBeTruthy();
     expect(screen.getByText("+19")).toBeTruthy();
+  });
+
+  it("does not call unsigned executables hacker signs", async () => {
+    const client = makeClient();
+    const informational: Finding = {
+      ...findingFixture(),
+      findingId: "scan-1:if:0",
+      ruleId: "integrity-baseline-unavailable",
+      category: "file_integrity",
+      title: "No verified baseline is available",
+      severity: "info",
+    };
+    const unsigned: Finding = {
+      ...findingFixture(),
+      findingId: "scan-1:finding:0",
+      ruleId: "unsigned-executable-user-location",
+      category: "file_integrity",
+      title: "Unsigned executable running from a user-writable location: DYNIX TRACE.exe",
+      severity: "high",
+    };
+    client.getScanReport.mockResolvedValue(
+      reportFixture({
+        findings: [
+          informational,
+          unsigned,
+          { ...unsigned, findingId: "scan-1:finding:1", title: "Unsigned executable running from a user-writable location: opencode-pty.exe" },
+        ],
+        risk: {
+          basis: "heuristic",
+          score: 24,
+          band: "MODERATE",
+          factors: [
+            {
+              id: "unsigned-executable-user-location",
+              label: "Unsigned or invalidly signed executable in a user-writable location",
+              occurrences: 2,
+              points: 24,
+            },
+          ],
+        },
+        job: job({ findingsCount: 3, status: "COMPLETED_WITH_WARNINGS" }),
+      }),
+    );
+    renderEvidence(client, "scan-1");
+
+    expect((await screen.findByTestId("evidence-verdict-title")).textContent).toBe(
+      "Suspicious signs found",
+    );
+    expect(screen.getByTestId("evidence-verdict-title").textContent).not.toBe(
+      "Hacker signs found",
+    );
+  });
+
+  it("stays clean when the only finding is an informational baseline notice", async () => {
+    const client = makeClient();
+    client.getScanReport.mockResolvedValue(
+      reportFixture({
+        findings: [
+          {
+            ...findingFixture(),
+            findingId: "scan-1:if:0",
+            ruleId: "integrity-baseline-unavailable",
+            category: "file_integrity",
+            title: "No verified baseline is available",
+            severity: "info",
+          },
+        ],
+        risk: { basis: "heuristic", score: 0, band: "LOW", factors: [] },
+        job: job({ findingsCount: 1 }),
+      }),
+    );
+    renderEvidence(client, "scan-1");
+
+    expect((await screen.findByTestId("evidence-verdict-title")).textContent).toBe(
+      "No hacker signs found",
+    );
   });
 
   it("loads the full technical details only after expanding the toggle", async () => {

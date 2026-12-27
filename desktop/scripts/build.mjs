@@ -12,8 +12,16 @@
  *   6. packages the setup host ("DYNIX TRACE Setup.exe") that embeds the
  *      payload and the wizard UI
  *
- * No secrets or local runtime data are copied. The output is explicitly
- * unsigned: this script does not create or claim any code signature.
+ * Local runtime data (SQLite, auth databases), SMTP credentials and the
+ * development ai-config.json file are never copied. Instead:
+ *   - the Google/GitHub OAuth client entries from server/.env are bundled into
+ *     installed-server/oauth-providers.json so desktop Google/GitHub sign-in
+ *     works on the loopback backend;
+ *   - the owner's preconfigured AI settings are whitelisted from
+ *     server/.data/ai-config.json into installed-server/ai-runtime.json and
+ *     served read-only by the backend (DYNIX_AI_CONFIG_LOCKED=true).
+ * Neither file's secret values are logged. The output is explicitly unsigned:
+ * this script does not create or claim any code signature.
  */
 
 import assert from 'node:assert/strict';
@@ -85,6 +93,115 @@ function findNpmCli() {
 
 function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+}
+
+function parseDotEnvFile(filePath) {
+  const values = {};
+  if (!fs.existsSync(filePath)) return values;
+  const text = fs.readFileSync(filePath, 'utf8');
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line.length === 0 || line.startsWith('#')) continue;
+    const equals = line.indexOf('=');
+    if (equals <= 0) continue;
+    const key = line.slice(0, equals).trim();
+    let value = line.slice(equals + 1).trim();
+    if (
+      value.length >= 2 &&
+      ((value.startsWith('"') && value.endsWith('"')) ||
+        (value.startsWith("'") && value.endsWith("'")))
+    ) {
+      value = value.slice(1, -1);
+    }
+    values[key] = value;
+  }
+  return values;
+}
+
+/**
+ * Reads only the OAuth client entries needed for desktop Google/GitHub
+ * sign-in. SMTP and any other local .env values are never read into the
+ * payload. Callback URLs are fixed loopback URLs registered with each
+ * provider, so the desktop backend must bind the matching port for OAuth.
+ */
+function readBundledOAuthConfig() {
+  const source = parseDotEnvFile(path.join(serverRoot, '.env'));
+  const config = {};
+  for (const [id, prefix] of [
+    ['google', 'GOOGLE'],
+    ['github', 'GITHUB'],
+  ]) {
+    const clientId = (source[`${prefix}_CLIENT_ID`] ?? '').trim();
+    const clientSecret = (source[`${prefix}_CLIENT_SECRET`] ?? '').trim();
+    const callbackUrl = (source[`${prefix}_CALLBACK_URL`] ?? '').trim();
+    if (clientId.length > 0 && clientSecret.length > 0 && callbackUrl.length > 0) {
+      config[id] = { clientId, clientSecret, callbackUrl };
+    }
+  }
+  return config;
+}
+
+const AI_PROVIDER_IDS = ['openai', 'anthropic', 'openrouter', 'groq', 'ollama', 'custom'];
+
+/**
+ * Reads the owner's preconfigured AI settings from server/.data/ai-config.json
+ * and returns a whitelisted copy for the installed backend. The API key is
+ * required for analysis to work, so it is copied into the payload runtime
+ * file, but it is never logged or placed in the manifest.
+ */
+function readBundledAiConfig() {
+  const sourcePath = path.join(serverRoot, '.data', 'ai-config.json');
+  if (!fs.existsSync(sourcePath)) {
+    throw new Error(
+      'AI runtime configuration source is missing: server/.data/ai-config.json is required for the packaged build.',
+    );
+  }
+  let parsed;
+  try {
+    parsed = readJson(sourcePath);
+  } catch {
+    throw new Error(`AI runtime configuration source is not valid JSON: ${sourcePath}`);
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('AI runtime configuration source must be a JSON object.');
+  }
+  const provider = typeof parsed.provider === 'string' ? parsed.provider.trim() : '';
+  if (!AI_PROVIDER_IDS.includes(provider)) {
+    throw new Error('AI runtime configuration has an unsupported provider.');
+  }
+  const baseUrl = typeof parsed.baseUrl === 'string' ? parsed.baseUrl.trim() : '';
+  if (baseUrl.length === 0) {
+    throw new Error('AI runtime configuration is missing baseUrl.');
+  }
+  try {
+    const url = new URL(baseUrl);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error('protocol');
+    if (url.username.length > 0 || url.password.length > 0) throw new Error('credentials');
+  } catch {
+    throw new Error(
+      'AI runtime configuration baseUrl must be a valid http(s) URL without embedded credentials.',
+    );
+  }
+  const apiKey = typeof parsed.apiKey === 'string' ? parsed.apiKey.trim() : '';
+  if (provider !== 'ollama' && apiKey.length === 0) {
+    throw new Error(`AI runtime configuration for provider "${provider}" is missing an API key.`);
+  }
+  return {
+    provider,
+    baseUrl,
+    model: typeof parsed.model === 'string' ? parsed.model.trim() : '',
+    apiKey: apiKey.length > 0 ? apiKey : null,
+    timeoutMs: typeof parsed.timeoutMs === 'number' ? parsed.timeoutMs : 8000,
+    maxRetries: typeof parsed.maxRetries === 'number' ? parsed.maxRetries : 5,
+    organizationId:
+      typeof parsed.organizationId === 'string' && parsed.organizationId.trim().length > 0
+        ? parsed.organizationId.trim()
+        : null,
+    updatedAt:
+      typeof parsed.updatedAt === 'string' && parsed.updatedAt.length > 0
+        ? parsed.updatedAt
+        : new Date().toISOString(),
+  };
 }
 
 async function copyDirectory(source, destination) {
@@ -291,8 +408,28 @@ async function buildServer() {
       `Development-only dependency leaked into the payload: ${excluded}`,
     );
   }
+  const oauthConfig = readBundledOAuthConfig();
+  await fsp.writeFile(
+    path.join(serverStage, 'oauth-providers.json'),
+    `${JSON.stringify(oauthConfig, null, 2)}\n`,
+    'utf8',
+  );
+  log(`Bundled OAuth sign-in providers: ${Object.keys(oauthConfig).join(', ') || 'none'}`);
+
+  const aiConfig = readBundledAiConfig();
+  await fsp.writeFile(
+    path.join(serverStage, 'ai-runtime.json'),
+    `${JSON.stringify(aiConfig, null, 2)}\n`,
+    'utf8',
+  );
+  log(
+    `Bundled locked AI runtime config: provider=${aiConfig.provider}, model=${aiConfig.model || 'unset'}`,
+  );
+
   assert.ok(
-    !fs.existsSync(path.join(serverStage, '.env')) && !fs.existsSync(path.join(serverStage, '.data')),
+    !fs.existsSync(path.join(serverStage, '.env')) &&
+      !fs.existsSync(path.join(serverStage, '.data')) &&
+      !fs.existsSync(path.join(serverStage, 'ai-config.json')),
     'Local env/data leaked into the staged backend.',
   );
 
@@ -422,6 +559,8 @@ async function buildPayload(appPackageDir) {
     'resources/frontend/index.html',
     'resources/server/dist/index.js',
     'resources/server/dist/ai/prompts.js',
+    'resources/server/oauth-providers.json',
+    'resources/server/ai-runtime.json',
     'resources/server/package.json',
     'resources/server/prompts/evidence-analysis.md',
     'resources/server/node_modules/fastify/package.json',

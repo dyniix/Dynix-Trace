@@ -24,7 +24,7 @@ export function registerHealthRoutes(app: FastifyInstance, deps: HealthRouteDeps
       time: new Date().toISOString(),
       uptimeSeconds: Math.round(process.uptime()),
       db: { ok: dbOk },
-      ai: { configured: deps.aiConfig.isConfigured() },
+      ai: { configured: deps.aiConfig.isConfigured(), locked: deps.aiConfig.isLocked() },
     };
   });
 }

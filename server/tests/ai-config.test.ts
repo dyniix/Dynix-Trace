@@ -323,6 +323,66 @@ test("GET /api/ai/providers lists the supported providers without any secrets", 
   }
 });
 
+test("locked mode serves the bundled config read-only and rejects edits and tests", async () => {
+  const ctx = await createTestApp({
+    env: { DYNIX_AI_CONFIG_LOCKED: "true", DYNIX_AI_CONFIG_PATH: "ai-runtime.json" },
+  });
+  try {
+    const { mkdirSync, writeFileSync } = await import("node:fs");
+    const { dirname } = await import("node:path");
+    mkdirSync(dirname(ctx.env.aiConfigPath), { recursive: true });
+    writeFileSync(
+      ctx.env.aiConfigPath,
+      JSON.stringify({
+        provider: "custom",
+        baseUrl: "https://api.groq.com/openai/v1",
+        model: "test-model",
+        apiKey: "sk-locked-test",
+        timeoutMs: 8000,
+        maxRetries: 5,
+        organizationId: null,
+        updatedAt: "2026-12-27T00:00:00.000Z",
+      }),
+      "utf8",
+    );
+
+    const get = await ctx.app.inject({ method: "GET", url: "/api/ai/config" });
+    assert.equal(get.statusCode, 200);
+    assert.equal(get.json().locked, true);
+    assert.equal(get.json().config.provider, "custom");
+    assert.equal(get.json().config.hasApiKey, true);
+    assert.equal(get.body.includes("sk-locked-test"), false);
+
+    const put = await ctx.app.inject({
+      method: "PUT",
+      url: "/api/ai/config",
+      payload: { provider: "openai", baseUrl: "https://api.openai.com/v1", apiKey: "x" },
+    });
+    assert.equal(put.statusCode, 403);
+    assert.equal(put.json().error.code, "AI_CONFIG_LOCKED");
+
+    const del = await ctx.app.inject({ method: "DELETE", url: "/api/ai/config" });
+    assert.equal(del.statusCode, 403);
+    assert.equal(del.json().error.code, "AI_CONFIG_LOCKED");
+
+    for (const url of ["/api/ai/config/test", "/api/ai/test"]) {
+      const testResponse = await ctx.app.inject({
+        method: "POST",
+        url,
+        payload: { provider: "openai", baseUrl: "https://api.openai.com/v1", apiKey: "x" },
+      });
+      assert.equal(testResponse.statusCode, 403, `expected 403 from ${url}`);
+      assert.equal(testResponse.json().error.code, "AI_CONFIG_LOCKED");
+    }
+
+    const health = await ctx.app.inject({ method: "GET", url: "/api/health" });
+    assert.equal(health.json().ai.configured, true);
+    assert.equal(health.json().ai.locked, true);
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
 test("POST /api/ai/test is an alias of the AI connection test", async () => {
   const ctx = await createTestApp();
   try {

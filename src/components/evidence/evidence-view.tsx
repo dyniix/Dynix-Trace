@@ -364,11 +364,39 @@ const VERDICT_STYLES: Record<
   },
 };
 
+// Only a finding that directly describes a hacking-style pattern (a Windows
+// system binary masquerading from another directory, or a file that differs
+// from a verified vendor baseline) justifies the strong "Hacker signs found"
+// wording. An unsigned executable in a user-writable folder is common for
+// development tools and portable apps, so it stays in the review tier.
+const HACK_LIKE_RULE_IDS = new Set([
+  "masquerading-system-binary",
+  "integrity-verified-mismatch",
+]);
+const NON_ACTIONABLE_SEVERITIES = new Set(["info", "informational"]);
+
+function severityOf(finding: ScanReport["findings"][number]): string {
+  return String(finding.severity).toLowerCase();
+}
+
+function isActionableFinding(finding: ScanReport["findings"][number]): boolean {
+  return !NON_ACTIONABLE_SEVERITIES.has(severityOf(finding));
+}
+
+function isHackLikeFinding(finding: ScanReport["findings"][number]): boolean {
+  const severity = severityOf(finding);
+  if (severity === "info" || severity === "informational" || severity === "low") {
+    return false;
+  }
+  return (
+    HACK_LIKE_RULE_IDS.has(finding.ruleId) ||
+    String(finding.category).toLowerCase() === "masquerading"
+  );
+}
+
 function buildVerdict(report: ScanReport, job: ScanJob | null, running: boolean) {
-  const hasSevereFinding = report.findings.some((finding) => {
-    const severity = String(finding.severity).toLowerCase();
-    return severity === "high" || severity === "critical";
-  });
+  const hasHackLikeFinding = report.findings.some(isHackLikeFinding);
+  const actionableFindings = report.findings.filter(isActionableFinding).length;
   const incomplete =
     !running &&
     job !== null &&
@@ -379,9 +407,9 @@ function buildVerdict(report: ScanReport, job: ScanJob | null, running: boolean)
   let tone: VerdictTone;
   if (running) {
     tone = "running";
-  } else if (report.risk.band === "HIGH" || (hasSevereFinding && report.risk.band !== "LOW")) {
+  } else if (hasHackLikeFinding) {
     tone = "danger";
-  } else if (report.risk.band !== "LOW" || report.findings.length > 0) {
+  } else if (actionableFindings > 0 || report.risk.band !== "LOW") {
     tone = "suspicious";
   } else {
     tone = "clean";

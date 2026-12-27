@@ -104,6 +104,68 @@ const SYSTEM_ENV_KEYS = [
   'LC_ALL',
 ];
 
+const oauthConfigPath = path.join(serverDir, 'oauth-providers.json');
+const aiConfigPath = path.join(serverDir, 'ai-runtime.json');
+
+/** Bundled OAuth client entries written at build time (never logged). */
+function loadBundledOAuthConfig() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(oauthConfigPath, 'utf8'));
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function normaliseOAuthEntry(entry) {
+  if (!entry || typeof entry !== 'object') return null;
+  const clientId = typeof entry.clientId === 'string' ? entry.clientId.trim() : '';
+  const clientSecret = typeof entry.clientSecret === 'string' ? entry.clientSecret.trim() : '';
+  const callbackUrl = typeof entry.callbackUrl === 'string' ? entry.callbackUrl.trim() : '';
+  if (clientId.length === 0 || clientSecret.length === 0 || callbackUrl.length === 0) return null;
+  let parsed;
+  try {
+    parsed = new URL(callbackUrl);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'http:') return null;
+  if (parsed.hostname !== '127.0.0.1' && parsed.hostname !== 'localhost') return null;
+  return { clientId, clientSecret, callbackUrl, port: Number(parsed.port || '80') };
+}
+
+/**
+ * OAuth providers are only enabled when the loopback backend is on the exact
+ * port registered in each provider's callback URL (3001 in the dev .env).
+ * On any other port the providers stay unconfigured rather than failing
+ * mid-redirect.
+ */
+function bundledOAuthEnv(port) {
+  const config = loadBundledOAuthConfig();
+  const env = {};
+  for (const [id, prefix] of [
+    ['google', 'GOOGLE'],
+    ['github', 'GITHUB'],
+  ]) {
+    const entry = normaliseOAuthEntry(config[id]);
+    if (!entry || entry.port !== port) continue;
+    env[`${prefix}_CLIENT_ID`] = entry.clientId;
+    env[`${prefix}_CLIENT_SECRET`] = entry.clientSecret;
+    env[`${prefix}_CALLBACK_URL`] = entry.callbackUrl;
+  }
+  return env;
+}
+
+function preferredOAuthPort() {
+  const config = loadBundledOAuthConfig();
+  const ports = new Set();
+  for (const id of ['google', 'github']) {
+    const entry = normaliseOAuthEntry(config[id]);
+    if (entry) ports.add(entry.port);
+  }
+  return ports.size === 1 ? [...ports][0] : 0;
+}
+
 function buildBackendEnv({ port, appOrigin }) {
   const env = {};
   for (const key of SYSTEM_ENV_KEYS) {
@@ -123,25 +185,39 @@ function buildBackendEnv({ port, appOrigin }) {
     AUTH_COOKIE_SECURE: 'false',
     EMAIL_PROVIDER: 'none',
     DYNIX_ALLOW_LOCAL_AI: 'false',
+    DYNIX_AI_CONFIG_PATH: aiConfigPath,
+    DYNIX_AI_CONFIG_LOCKED: 'true',
     DYNIX_MAX_CONCURRENT_SCANS: '1',
     DYNIX_MAX_QUEUED_SCANS: '5',
+    ...bundledOAuthEnv(port),
   };
 }
 
-function findFreePort() {
+function probePort(port) {
   return new Promise((resolve, reject) => {
     const probe = net.createServer();
     probe.unref();
     probe.once('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
+    probe.listen(port, '127.0.0.1', () => {
       const address = probe.address();
-      const port = typeof address === 'object' && address !== null ? address.port : 0;
+      const bound = typeof address === 'object' && address !== null ? address.port : 0;
       probe.close((error) => {
         if (error) reject(error);
-        else resolve(port);
+        else resolve(bound);
       });
     });
   });
+}
+
+async function findFreePort(preferredPort = 0) {
+  if (preferredPort > 0) {
+    try {
+      return await probePort(preferredPort);
+    } catch (error) {
+      if (!error || (error.code !== 'EADDRINUSE' && error.code !== 'EACCES')) throw error;
+    }
+  }
+  return probePort(0);
 }
 
 async function prepareLogStream() {
@@ -295,9 +371,114 @@ ipcMain.on('dynix:runtime-config', (event) => {
       : { apiBaseUrl: '', desktop: true, platform: process.platform };
 });
 
+let oauthPopup = null;
+
+function oauthStartTarget(targetUrl) {
+  if (!backendHandle) return null;
+  try {
+    const target = new URL(targetUrl);
+    const backend = new URL(backendHandle.url);
+    if (target.origin !== backend.origin) return null;
+    const match = /^\/api\/auth\/(google|github)\/start$/.exec(target.pathname);
+    return match ? match[1] : null;
+  } catch {
+    return null;
+  }
+}
+
+function isAllowedOAuthNavigation(targetUrl, backendOrigin, appOrigin) {
+  try {
+    const url = new URL(targetUrl);
+    if (url.origin === backendOrigin || url.origin === appOrigin) return true;
+    if (url.protocol !== 'https:') return false;
+    return (
+      url.hostname === 'accounts.google.com' ||
+      url.hostname === 'accounts.googleusercontent.com' ||
+      url.hostname === 'github.com' ||
+      url.hostname === 'githubusercontent.com'
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Google and GitHub refuse sign-in inside a plain Electron window, so OAuth
+ * runs in a sandboxed child window that sends a standard Chrome user agent
+ * and shares the default session cookie jar. The provider callback lands on
+ * the loopback backend, which sets the session cookie and redirects to
+ * APP_ORIGIN/?auth=success; that navigation is handed to the main window.
+ */
+function openOAuthPopup(startUrl) {
+  if (!mainWindow || !allowedOrigin || !backendHandle) return;
+  if (oauthPopup && !oauthPopup.isDestroyed()) {
+    oauthPopup.show();
+    oauthPopup.focus();
+    return;
+  }
+  const backendOrigin = new URL(backendHandle.url).origin;
+  const appOrigin = allowedOrigin;
+  const chromeMajor = String(process.versions.chrome || '').split('.')[0] || '131';
+  const popup = new BrowserWindow({
+    width: 520,
+    height: 760,
+    parent: mainWindow,
+    show: true,
+    autoHideMenuBar: true,
+    backgroundColor: '#0b1518',
+    title: `${APP_NAME} sign-in`,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      spellcheck: false,
+      webviewTag: false,
+    },
+  });
+  oauthPopup = popup;
+  popup.webContents.setUserAgent(
+    `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeMajor}.0.0.0 Safari/537.36`,
+  );
+  popup.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  popup.webContents.on('will-attach-webview', (event) => event.preventDefault());
+
+  const blockDisallowedNavigation = (event, targetUrl) => {
+    if (!isAllowedOAuthNavigation(targetUrl, backendOrigin, appOrigin)) {
+      event.preventDefault();
+    }
+  };
+  const handlePopupLandedOnApp = (_event, targetUrl) => {
+    let parsed;
+    try {
+      parsed = new URL(targetUrl);
+    } catch {
+      return;
+    }
+    if (parsed.origin !== appOrigin) return;
+    const query = parsed.search.startsWith('?') ? parsed.search : '';
+    if (!popup.isDestroyed()) popup.close();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      void mainWindow.loadURL(`${appOrigin}/${query}`);
+    }
+  };
+  popup.webContents.on('will-navigate', blockDisallowedNavigation);
+  popup.webContents.on('will-redirect', blockDisallowedNavigation);
+  popup.webContents.on('did-navigate', handlePopupLandedOnApp);
+  popup.on('closed', () => {
+    if (oauthPopup === popup) oauthPopup = null;
+  });
+  void popup.loadURL(startUrl);
+}
+
 function applyWebContentsPolicy(contents, origin) {
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
   contents.on('will-navigate', (event, targetUrl) => {
+    if (oauthStartTarget(targetUrl) !== null) {
+      event.preventDefault();
+      openOAuthPopup(targetUrl);
+      return;
+    }
     try {
       if (new URL(targetUrl).origin !== origin) event.preventDefault();
     } catch {
@@ -505,7 +686,8 @@ async function runSelfTest() {
         health.db?.ok === true,
       `HTTP ${healthResponse.status}`,
     );
-    record('backend.ai-unconfigured', health.ai?.configured === false);
+    record('backend.ai-configured', health.ai?.configured === true);
+    record('backend.ai-config-locked', health.ai?.locked === true);
 
     const testEmail = `selftest+${Date.now()}@example.invalid`;
     const testPassword = crypto.randomBytes(24).toString('base64url');
@@ -547,6 +729,36 @@ async function runSelfTest() {
     });
     const meBody = await meResponse.json();
     record('auth.me', meResponse.status === 200 && meBody?.user?.id === registerBody.user.id);
+
+    const aiConfigResponse = await fetch(`${backend.url}/api/ai/config`, {
+      headers: { accept: 'application/json', Origin: allowedOrigin, Cookie: cookiePair },
+    });
+    const aiConfigBody = await aiConfigResponse.json();
+    record(
+      'backend.ai-config-bundled',
+      aiConfigResponse.status === 200 &&
+        aiConfigBody?.locked === true &&
+        aiConfigBody?.config?.hasApiKey === true &&
+        !('apiKey' in (aiConfigBody?.config ?? {})) &&
+        typeof aiConfigBody?.config?.provider === 'string' &&
+        typeof aiConfigBody?.config?.model === 'string',
+      `HTTP ${aiConfigResponse.status}`,
+    );
+    const aiLockResponse = await fetch(`${backend.url}/api/ai/config`, {
+      method: 'PUT',
+      headers: { ...jsonHeaders, Origin: allowedOrigin, Cookie: cookiePair },
+      body: JSON.stringify({
+        provider: 'openai',
+        baseUrl: 'https://api.openai.com/v1',
+        apiKey: 'blocked-by-selftest',
+      }),
+    });
+    const aiLockBody = await aiLockResponse.json().catch(() => null);
+    record(
+      'backend.ai-config-edit-rejected',
+      aiLockResponse.status === 403 && aiLockBody?.error?.code === 'AI_CONFIG_LOCKED',
+      `HTTP ${aiLockResponse.status}`,
+    );
 
     const unauthResponse = await fetch(`${backend.url}/api/scanner/capabilities`, {
       headers: { accept: 'application/json' },
@@ -606,6 +818,10 @@ async function runSelfTest() {
           desktop: trace ? trace.desktop === true : false,
           hasNodeRequire: typeof window.require !== 'undefined' || typeof window.process !== 'undefined',
           rootTextLength: document.getElementById('root')?.textContent?.trim().length ?? 0,
+          aiTriggerIsButton: Array.from(document.querySelectorAll('button')).some(
+            (button) => (button.textContent || '').trim() === 'AI ACTIVE',
+          ),
+          aiStatusVisible: (document.body.textContent || '').includes('AI ACTIVE'),
           health,
         };
       })()`,
@@ -618,6 +834,10 @@ async function runSelfTest() {
     );
     record('renderer.no-node-globals', rendererResult.hasNodeRequire === false);
     record('renderer.app-mounted', rendererResult.rootTextLength > 0);
+    record(
+      'renderer.ai-config-trigger-hidden',
+      rendererResult.aiStatusVisible === true && rendererResult.aiTriggerIsButton === false,
+    );
     record(
       'renderer.backend-fetch',
       rendererResult.health?.status === 'ok' && rendererResult.health?.db?.ok === true,
@@ -691,7 +911,7 @@ async function startNormal() {
     frontendHandle = await startFrontendServer({ rootDir: frontendDir });
     allowedOrigin = new URL(frontendHandle.url).origin;
 
-    const backendPort = await findFreePort();
+    const backendPort = await findFreePort(preferredOAuthPort());
     backendHandle = await startBackend({ port: backendPort, appOrigin: allowedOrigin });
     runtimeConfig = { apiBaseUrl: backendHandle.url, desktop: true, platform: process.platform };
 

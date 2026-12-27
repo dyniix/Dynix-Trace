@@ -182,11 +182,25 @@ export class AiConfigService {
     return this.readStored() !== null;
   }
 
+  isLocked(): boolean {
+    return this.env.aiConfigLocked;
+  }
+
+  private assertMutable(operation: string): void {
+    if (!this.env.aiConfigLocked) return;
+    throw new AppError(
+      "AI_CONFIG_LOCKED",
+      403,
+      `AI configuration is locked in this build and cannot be ${operation}.`,
+    );
+  }
+
   listProviders() {
     return listProviderInfos();
   }
 
   save(input: AiConfigInput): AiConfigMetadata {
+    this.assertMutable("changed");
     const adapter = getProviderAdapter(input.provider);
 
     assertSafeBaseUrl(input.baseUrl, { allowLocalNetwork: this.allowsLocal(adapter.id) });
@@ -220,6 +234,7 @@ export class AiConfigService {
   }
 
   reset(): void {
+    this.assertMutable("reset");
     rmSync(this.env.aiConfigPath, { force: true });
     rmSync(`${this.env.aiConfigPath}.tmp`, { force: true });
   }
@@ -228,6 +243,7 @@ export class AiConfigService {
     input: AiConfigTestInput,
     log?: (event: AiRetryLogEvent) => void,
   ): Promise<AiConnectionResult> {
+    this.assertMutable("tested or changed");
     const adapter = getProviderAdapter(input.provider);
     const guard: { allowLocalNetwork: boolean } = {
       allowLocalNetwork: this.allowsLocal(adapter.id),

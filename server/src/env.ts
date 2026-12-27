@@ -35,6 +35,7 @@ export type ServerEnv = {
   dataDir: string;
   dbPath: string;
   aiConfigPath: string;
+  aiConfigLocked: boolean;
   allowLocalAi: boolean;
   maxConcurrentScans: number;
   maxQueuedScans: number;
@@ -121,7 +122,12 @@ export function readEnv(
     corsOrigins: configuredOrigins.length > 0 ? configuredOrigins : [...DEFAULT_CORS_ORIGINS],
     dataDir,
     dbPath: join(dataDir, "dynix-trace.sqlite"),
-    aiConfigPath: join(dataDir, "ai-config.json"),
+    // Installed desktop builds point this at the bundled, read-only runtime
+    // config and set the lock flag so no route can rewrite or erase it.
+    aiConfigPath: source.DYNIX_AI_CONFIG_PATH?.trim()
+      ? resolve(baseDir, source.DYNIX_AI_CONFIG_PATH.trim())
+      : join(dataDir, "ai-config.json"),
+    aiConfigLocked: readBoolean(source.DYNIX_AI_CONFIG_LOCKED, false),
     allowLocalAi: (source.DYNIX_ALLOW_LOCAL_AI ?? "false").trim().toLowerCase() === "true",
     maxConcurrentScans,
     maxQueuedScans,

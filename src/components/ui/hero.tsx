@@ -8,6 +8,7 @@ import { Monogram, MonogramDefs } from "@/components/ui/monogram";
 import { SceneBoostContext } from "@/components/ui/scene-background";
 import { adoptRunningScan, startActiveScan, useActiveScan } from "@/lib/active-scan";
 import { isPerfLite } from "@/lib/device-perf";
+import { isDesktopRuntime } from "@/lib/ai-config";
 import { ScannerApiError, type ScanGameProfile } from "@/lib/scanner-api";
 import {
   AI_CONFIG,
@@ -158,6 +159,7 @@ export default function Hero({ onSignOut }: { onSignOut: () => void }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const aiButtonRef = useRef<HTMLButtonElement>(null);
   const reduced = useReducedMotion() ?? false;
+  const aiConfigLocked = isDesktopRuntime();
   const setSceneBoost = useContext(SceneBoostContext);
   const { inProgress: tracing } = useActiveScan();
 
@@ -255,15 +257,24 @@ export default function Hero({ onSignOut }: { onSignOut: () => void }) {
               </span>
             </span>
             <span aria-hidden className="h-3 w-px bg-white/15" />
-            <button
-              ref={aiButtonRef}
-              type="button"
-              onClick={() => setAiOpen(true)}
-              aria-haspopup="dialog"
-              className="rounded-full px-2 py-0.5 text-cyan-100/75 outline-none transition-colors duration-150 hover:bg-white/[0.08] hover:text-cyan-50 focus-visible:ring-2 focus-visible:ring-cyan-300/60 focus-visible:ring-offset-2 focus-visible:ring-offset-black"
-            >
-              {AI_CONFIG.trigger}
-            </button>
+            {aiConfigLocked ? (
+              <span
+                className="rounded-full px-2 py-0.5 text-cyan-100/75"
+                title="AI analysis is preconfigured and locked in this build."
+              >
+                {AI_CONFIG.trigger}
+              </span>
+            ) : (
+              <button
+                ref={aiButtonRef}
+                type="button"
+                onClick={() => setAiOpen(true)}
+                aria-haspopup="dialog"
+                className="rounded-full px-2 py-0.5 text-cyan-100/75 outline-none transition-colors duration-150 hover:bg-white/[0.08] hover:text-cyan-50 focus-visible:ring-2 focus-visible:ring-cyan-300/60 focus-visible:ring-offset-2 focus-visible:ring-offset-black"
+              >
+                {AI_CONFIG.trigger}
+              </button>
+            )}
           </span>
 
           {/* Phase 5: the sign-out control. It ends the local session and
@@ -395,7 +406,7 @@ export default function Hero({ onSignOut }: { onSignOut: () => void }) {
       </AnimatePresence>
 
       <AnimatePresence>
-        {aiOpen && <AiConfigPanel onClose={closeAiConfig} />}
+        {aiOpen && !aiConfigLocked && <AiConfigPanel onClose={closeAiConfig} />}
       </AnimatePresence>
     </section>
   );
